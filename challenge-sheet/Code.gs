@@ -251,11 +251,16 @@ function refreshAll() {
   }
 }
 
-/** 채널ID가 비어 있는 참가자의 링크를 채널ID로 바꿔 참가자 시트에 적어둔다. */
+/**
+ * 링크를 채널ID로 바꿔 참가자 시트에 적어둔다.
+ * 채널ID가 비어 있거나, 링크가 바뀌었으면(새 명단을 덮어 붙여넣은 경우 등) 다시 찾는다.
+ * 어떤 링크로 찾았는지는 D칸 메모에 남긴다.
+ */
 function resolveChannels_(participants) {
   const sheet = getOrCreateSheet_(SHEET.PARTICIPANTS);
   participants.forEach((p) => {
-    if (p.channelId) return;
+    const linkKey = normalizeLink_(p.link);
+    if (p.channelId && p.resolvedFrom === linkKey) return;
     let found = null;
     let failure = '';
     try {
@@ -269,9 +274,13 @@ function resolveChannels_(participants) {
       p.channelId = found.id;
       p.status = found.viaSearch ? '검색으로 찾음 - 맞는 채널인지 확인' : '확인됨';
       sheet.getRange(p.row, 4, 1, 3).setValues([[found.id, safe_(found.title), p.status]]);
+      sheet.getRange(p.row, 4).setNote(linkKey);
     } else {
+      // 예전 사람의 채널ID가 남아 있으면 지워서 엉뚱한 채널을 조회하지 않게 한다
+      p.channelId = '';
       p.status = failure || `채널을 찾을 수 없음 - 링크 확인 (읽은 값: ${p.link})`;
-      sheet.getRange(p.row, 6).setValue(safe_(p.status));
+      sheet.getRange(p.row, 4, 1, 3).setValues([['', '', safe_(p.status)]]);
+      sheet.getRange(p.row, 4).setNote('');
     }
   });
 }
@@ -694,6 +703,7 @@ function readParticipants_() {
   const range = sheet.getRange(2, 1, sheet.getLastRow() - 1, Math.max(PARTICIPANT_HEADERS.length, sheet.getLastColumn()));
   const values = range.getValues();
   const richTexts = range.getRichTextValues();
+  const notes = sheet.getRange(2, 4, values.length, 1).getNotes();
   return values
     .map((row, i) => ({
       row: i + 2,
@@ -701,6 +711,7 @@ function readParticipants_() {
       channelName: String(row[1]).trim(),
       link: findLink_(row, richTexts[i]),
       channelId: String(row[3]).trim(),
+      resolvedFrom: String(notes[i][0] || ''), // 채널ID를 어떤 링크로 찾았는지 (D칸 메모)
       status: String(row[5]).trim(),
     }))
     .filter((p) => p.link);
