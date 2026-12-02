@@ -16,6 +16,7 @@ const SHEET = {
 };
 const TZ = 'Asia/Seoul';
 const NO_PUBLIC_VIDEOS = 'NO_PUBLIC_VIDEOS';
+const NEED_PERMISSION = 'NEED_PERMISSION';
 const BOARD_HEADER_ROW = 4;
 const BOARD_FIXED_COLS = ['순위', '이름', '채널명', '상태', '업로드 일수', '누락 일수', '영상 수', '총 조회수', '상금', '구독자'];
 const PARTICIPANT_HEADERS = ['이름', '채널명', '채널 링크', '채널ID (자동)', '확인된 채널명 (자동)', '상태 (자동)'];
@@ -235,7 +236,9 @@ function refreshAll() {
       } catch (e) {
         const error = e.message === NO_PUBLIC_VIDEOS
           ? '공개 영상이 없는 채널 - 영상 올리는 채널 링크가 맞는지 확인'
-          : '영상 조회 실패: ' + e.message;
+          : e.message === NEED_PERMISSION
+            ? '권한 승인 필요 - 메뉴 🏆 챌린지 > 지금 조회수 갱신을 직접 눌러 [허용]'
+            : '영상 조회 실패: ' + e.message;
         return { participant: p, videos: [], error: error };
       }
     });
@@ -393,7 +396,13 @@ function videoIdsFromUploads_(channelId, period) {
 
 /** 채널 RSS(최근 공개 영상 15개)에서 기간 안의 영상 번호를 찾는다. 피드가 없으면 null. */
 function videoIdsFromFeed_(channelId, period) {
-  const res = UrlFetchApp.fetch('https://www.youtube.com/feeds/videos.xml?channel_id=' + channelId, { muteHttpExceptions: true });
+  let res;
+  try {
+    res = UrlFetchApp.fetch('https://www.youtube.com/feeds/videos.xml?channel_id=' + channelId, { muteHttpExceptions: true });
+  } catch (e) {
+    if (/permission|권한|external_request/i.test(e.message)) throw new Error(NEED_PERMISSION);
+    throw new Error('유튜브 최신 영상 목록을 못 읽음 (' + e.message + ')');
+  }
   if (res.getResponseCode() !== 200) return null;
   const entries = parseFeed_(res.getContentText());
   if (!entries.length) return null; // 공개 영상이 하나도 없는 채널
