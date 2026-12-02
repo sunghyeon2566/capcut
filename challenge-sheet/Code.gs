@@ -343,34 +343,87 @@ function fetchSubscribers_(channelIds) {
   return counts;
 }
 
-/** 채널의 업로드 영상 중 챌린지 기간에 올라온 공개 영상과 조회수를 가져온다. */
+/**
+ * 채널의 업로드 영상 중 챌린지 기간에 올라온 공개 영상과 조회수를 가져온다.
+ * 1) 채널의 업로드 목록에서 찾고, 유튜브가 '목록이 없다'고 하면
+ * 2) 채널의 최신 영상 소식(RSS, 최근 15개)으로 다시 찾는다.
+ * 한 번 찾은 영상은 기억해 두어서, 최신 15개에서 밀려나도 그달 집계에서 빠지지 않는다.
+ */
 function fetchVideos_(channelId, period) {
+  let found;
+  try {
+    found = videoIdsFromUploads_(channelId, period);
+  } catch (e) {
+    if (!/not ?found|cannot be found|playlistNotFound|찾을 수 없/i.test(e.message)) throw e;
+    found = videoIdsFromFeed_(channelId, period);
+  }
+  const inPeriod = rememberVideoIds_(channelId, period, found);
+  if (found === null && inPeriod.length === 0) throw new Error(NO_PUBLIC_VIDEOS);
+  return videoDetails_(inPeriod);
+}
+
+function videoIdsFromUploads_(channelId, period) {
   const uploadsId = 'UU' + channelId.slice(2);
-  const inPeriod = [];
+  const ids = [];
   let pageToken;
   for (let page = 0; page < 20; page++) {
-    let res;
-    try {
-      res = YouTube.PlaylistItems.list('contentDetails', { playlistId: uploadsId, maxResults: 50, pageToken: pageToken });
-    } catch (e) {
-      // 공개 영상이 하나도 없는 채널은 업로드 목록 자체가 없다
-      if (/not ?found|cannot be found|playlistNotFound|찾을 수 없/i.test(e.message)) throw new Error(NO_PUBLIC_VIDEOS);
-      throw e;
-    }
+    const res = YouTube.PlaylistItems.list('contentDetails', { playlistId: uploadsId, maxResults: 50, pageToken: pageToken });
     let anyRecent = false;
     (res.items || []).forEach((item) => {
       const published = item.contentDetails.videoPublishedAt;
       if (!published) return; // 비공개/삭제 영상
       const t = new Date(published);
       if (t >= period.start) anyRecent = true;
-      if (t >= period.start && t <= period.end && inPeriod.indexOf(item.contentDetails.videoId) === -1) {
-        inPeriod.push(item.contentDetails.videoId);
-      }
+      if (t >= period.start && t <= period.end) ids.push(item.contentDetails.videoId);
     });
     pageToken = res.nextPageToken;
     if (!pageToken || !anyRecent) break;
   }
+  return ids;
+}
 
+/** 채널 RSS(최근 공개 영상 15개)에서 기간 안의 영상 번호를 찾는다. 피드가 없으면 null. */
+function videoIdsFromFeed_(channelId, period) {
+  const res = UrlFetchApp.fetch('https://www.youtube.com/feeds/videos.xml?channel_id=' + channelId, { muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) return null;
+  const entries = parseFeed_(res.getContentText());
+  if (!entries.length) return null; // 공개 영상이 하나도 없는 채널
+  return entries
+    .filter((v) => v.published >= period.start && v.published <= period.end)
+    .map((v) => v.id);
+}
+
+function parseFeed_(xml) {
+  return String(xml)
+    .split('<entry>')
+    .slice(1)
+    .map((entry) => {
+      const id = entry.match(/<yt:videoId>([\w-]{11})<\/yt:videoId>/);
+      const published = entry.match(/<published>([^<]+)<\/published>/);
+      return id && published ? { id: id[1], published: new Date(published[1]) } : null;
+    })
+    .filter(Boolean);
+}
+
+/** 이번에 찾은 영상과 예전에 찾아 둔 영상을 합쳐 기억하고, 합친 목록을 돌려준다. */
+function rememberVideoIds_(channelId, period, found) {
+  const props = PropertiesService.getDocumentProperties();
+  const key = `VIDS_${period.ym}_${channelId}`;
+  let saved = [];
+  try {
+    saved = JSON.parse(props.getProperty(key) || '[]');
+  } catch (e) {
+    saved = [];
+  }
+  const all = saved.slice();
+  (found || []).forEach((id) => {
+    if (all.indexOf(id) === -1) all.push(id);
+  });
+  if (all.length !== saved.length) props.setProperty(key, JSON.stringify(all));
+  return all;
+}
+
+function videoDetails_(inPeriod) {
   const videos = [];
   for (let i = 0; i < inPeriod.length; i += 50) {
     const res = YouTube.Videos.list('snippet,statistics', { id: inPeriod.slice(i, i + 50).join(',') });
