@@ -41,21 +41,37 @@ function buildHome() {
 }
 
 /* ---------- 만들기 화면 ---------- */
+function clearForm() {
+  $$("#maker input, #maker textarea").forEach((el) => (el.type === "file" ? (el.value = "") : (el.value = "")));
+  $("#result").innerHTML = "";
+}
+
 function openMaker(key) {
   state.category = key;
   state.job = null; state.page = null; state.files = {};
+  clearForm();
   const c = C.categories[key];
   $("#cat-title").textContent = `${c.icon} ${c.name} 랜딩 만들기`;
   $("#lb-subject").textContent = c.labels.subject;
   $("#lb-features").textContent = c.labels.features;
   $("#lb-offer").textContent = c.labels.offer;
+  $("#f-subject").placeholder = c.examples.subject;
+  $("#f-tagline").placeholder = c.examples.tagline;
   $("#home").hidden = true; $("#maker").hidden = false;
   buildThemes(); buildSlots(); buildLinks();
+  $("#resume").hidden = false;
   go(1);
 }
 
-function go(n) {
+function showHome(push = true) {
+  $("#maker").hidden = true; $("#home").hidden = false; window.scrollTo(0, 0);
+  if (push) history.pushState({ view: "home" }, "");
+}
+
+function go(n, push = true) {
   if (n >= 3 && !state.page) n = 2;
+  $("#home").hidden = true; $("#maker").hidden = false;
+  if (push) history.pushState({ view: "maker", step: n }, "");
   $$("[data-panel]").forEach((p) => (p.hidden = p.dataset.panel !== String(n)));
   $$("#steps span").forEach((s) => {
     const k = Number(s.dataset.step);
@@ -89,25 +105,59 @@ function buildThemes() {
   Object.entries(C.themes).forEach(([k, t]) => sel.add(new Option(t.name, k, false, k === state.theme)));
 }
 
+let pickedSlot = null;
 function buildSlots() {
   const box = $("#slots"); box.innerHTML = "";
   Object.entries(C.imageSlots).forEach(([slot, label]) => {
-    const el = document.createElement("label");
-    el.className = "slot";
-    el.innerHTML = `<b>＋</b>${esc(label)}<input type="file" accept="image/png,image/jpeg,image/webp">`;
+    const el = document.createElement("div");
+    el.className = "slot"; el.dataset.slot = slot; el.tabIndex = 0;
+    el.innerHTML = `<b>＋</b>${esc(label)}<small class="how">누르고 Ctrl+V · 끌어다 놓기</small>
+      <button type="button" class="pick">📁 파일</button><input type="file" accept="image/png,image/jpeg,image/webp">`;
     const input = $("input", el);
-    input.onchange = () => {
-      const f = input.files[0]; if (!f) return;
-      state.files[slot] = f;
-      el.querySelectorAll("img,.x").forEach((n) => n.remove());
-      const img = document.createElement("img"); img.src = URL.createObjectURL(f); el.appendChild(img);
-      const x = document.createElement("button"); x.className = "x"; x.textContent = "×"; x.type = "button";
-      x.onclick = (e) => { e.preventDefault(); delete state.files[slot]; img.remove(); x.remove(); input.value = ""; };
-      el.appendChild(x);
+    $(".pick", el).onclick = (e) => { e.stopPropagation(); input.click(); };
+    input.onchange = () => input.files[0] && setSlotFile(slot, input.files[0]);
+    el.onclick = () => pickSlot(slot);
+    el.ondragover = (e) => { e.preventDefault(); el.classList.add("drop"); };
+    el.ondragleave = () => el.classList.remove("drop");
+    el.ondrop = (e) => {
+      e.preventDefault(); el.classList.remove("drop");
+      const f = [...e.dataTransfer.files].find((x) => x.type.startsWith("image/"));
+      if (f) setSlotFile(slot, f);
     };
     box.appendChild(el);
   });
+  pickSlot("main");
 }
+
+function pickSlot(slot) {
+  pickedSlot = slot;
+  $$(".slot").forEach((el) => el.classList.toggle("picked", el.dataset.slot === slot));
+}
+
+function setSlotFile(slot, f) {
+  const el = $(`.slot[data-slot="${slot}"]`);
+  if (!el) return;
+  state.files[slot] = f;
+  el.querySelectorAll("img,.x").forEach((n) => n.remove());
+  const img = document.createElement("img"); img.src = URL.createObjectURL(f); el.appendChild(img);
+  const x = document.createElement("button"); x.className = "x"; x.textContent = "×"; x.type = "button";
+  x.onclick = (e) => { e.stopPropagation(); delete state.files[slot]; img.remove(); x.remove(); $("input", el).value = ""; };
+  el.appendChild(x);
+  // 다음 빈 칸을 자동으로 골라 두어 연달아 붙여넣기 쉽게
+  const next = Object.keys(C.imageSlots).find((k) => !state.files[k]);
+  if (next) pickSlot(next);
+}
+
+// 화면 어디서든 Ctrl+V 로 사진 붙여넣기 (② 자료 넣기 화면에서)
+document.addEventListener("paste", (e) => {
+  if ($('[data-panel="2"]').hidden) return;
+  const item = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith("image/"));
+  if (!item) return;
+  e.preventDefault();
+  const blob = item.getAsFile();
+  const ext = blob.type.split("/")[1] || "png";
+  setSlotFile(pickedSlot || "main", new File([blob], `붙여넣기.${ext}`, { type: blob.type }));
+});
 
 function buildLinks() {
   const box = $("#links"); box.innerHTML = "";
@@ -141,6 +191,7 @@ async function write(mode) {
     const j = await r.json();
     if (!j.ok) throw new Error(j.error);
     state.job = j.job; state.page = j.page; state.files = {};
+    showCost(mode === "ai" ? j.cost : null);
     if (!$("#f-name").value) $("#f-name").value = info.subject.replace(/\s+/g, "_").slice(0, 30);
     go(3);
   } catch (e) { alertBox(e.message); } finally { loading(false); }
@@ -252,7 +303,63 @@ function alertBox(msg) {
 async function refreshKey() {
   const j = await (await fetch("/api/config")).json();
   $("#key-state").textContent = j.hasKey ? "✅" : "";
+  $("#usage").textContent = j.totalUsd ? `💰 지금까지 AI 사용 비용: 약 ${j.totalKrw.toLocaleString()}원 ($${j.totalUsd})` : "";
 }
+
+const won = (n) => Number(n).toLocaleString();
+function showCost(cost) {
+  const el = $("#cost-line");
+  if (!cost) { el.hidden = true; return; }
+  el.hidden = false;
+  el.textContent = `💰 이번 AI 문구 비용: 약 ${won(cost.krw)}원 ($${cost.usd}) · 지금까지 총 약 ${won(cost.totalKrw)}원 ($${cost.totalUsd}) ` +
+    "— 1달러 1,450원 기준 예상치예요. 실제 청구는 Claude 콘솔에서 확인하세요.";
+  refreshKey();
+}
+
+/* ---------- 사진 한 장으로 자동 완성 ---------- */
+const quickFiles = [];
+function addQuick(files) {
+  files.filter((f) => f.type.startsWith("image/")).forEach((f) => { if (quickFiles.length < 4) quickFiles.push(f); });
+  const box = $("#q-thumbs"); box.innerHTML = "";
+  quickFiles.forEach((f, i) => {
+    const d = document.createElement("div");
+    d.innerHTML = `<img src="${URL.createObjectURL(f)}" alt=""><button type="button">×</button>`;
+    d.querySelector("button").onclick = () => { quickFiles.splice(i, 1); addQuick([]); };
+    box.appendChild(d);
+  });
+}
+$("#q-drop").onclick = () => $("#q-file").click();
+$("#q-file").onchange = (e) => { addQuick([...e.target.files]); e.target.value = ""; };
+$("#q-drop").ondragover = (e) => { e.preventDefault(); $("#q-drop").classList.add("drop"); };
+$("#q-drop").ondragleave = () => $("#q-drop").classList.remove("drop");
+$("#q-drop").ondrop = (e) => { e.preventDefault(); $("#q-drop").classList.remove("drop"); addQuick([...e.dataTransfer.files]); };
+document.addEventListener("paste", (e) => {
+  if ($("#m-quick").hidden) return;
+  const files = [...(e.clipboardData?.items || [])].filter((i) => i.type.startsWith("image/")).map((i) => i.getAsFile());
+  if (files.length) { e.preventDefault(); addQuick(files.map((b) => new File([b], "붙여넣기." + (b.type.split("/")[1] || "png"), { type: b.type }))); }
+});
+Object.entries(C.themes).forEach(([k, t]) => $("#q-theme").add(new Option(t.name, k)));
+$("#q-go").onclick = async () => {
+  if (!quickFiles.length) return alertBox("사진을 한 장 이상 넣어 주세요.");
+  const fd = new FormData();
+  quickFiles.forEach((f) => fd.append("photos", f));
+  fd.append("memo", $("#q-memo").value);
+  loading("AI가 사진을 보고 랜딩 종류와 문구를 정하고 있어요… (1~2분)");
+  try {
+    const r = await fetch("/api/quick", { method: "POST", body: fd });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error);
+    $("#m-quick").hidden = true;
+    openMaker(j.page.category);
+    state.theme = $("#q-theme").value; buildThemes();
+    state.job = j.job; state.page = j.page;
+    $("#f-subject").value = j.page.subject; $("#f-tagline").value = j.page.tagline;
+    $("#f-name").value = j.page.subject.replace(/\s+/g, "_").slice(0, 30);
+    quickFiles.length = 0; addQuick([]); $("#q-memo").value = "";
+    go(3);
+    showCost(j.cost);
+  } catch (e) { alertBox(e.message); } finally { loading(false); }
+};
 
 document.addEventListener("click", (e) => {
   const open = e.target.closest("[data-open]");
@@ -261,7 +368,28 @@ document.addEventListener("click", (e) => {
   const g = e.target.closest("[data-goto]");
   if (g) go(Number(g.dataset.goto));
 });
-$("#go-home").onclick = () => { $("#maker").hidden = true; $("#home").hidden = false; window.scrollTo(0, 0); };
+$("#go-home").onclick = () => showHome();
+$("#go-back").onclick = () => history.back();
+$("#resume").onclick = () => go(state.page ? 3 : 1);
+$("#go-new").onclick = () => {
+  const m = document.createElement("div");
+  m.className = "modal";
+  m.innerHTML = `<div class="mbox"><h3>＋ 새로 시작할까요?</h3><p>지금 넣은 자료와 문구가 화면에서 지워져요.<br>이미 받은 파일은 작업파일 폴더에 그대로 남아 있어요.</p>
+    <div class="actions"><button class="ghost">취소</button><button class="primary">새로 시작</button></div></div>`;
+  m.querySelector(".ghost").onclick = () => m.remove();
+  m.querySelector(".primary").onclick = () => {
+    m.remove();
+    state.category = null; state.job = null; state.page = null; state.files = {};
+    clearForm(); $("#resume").hidden = true; showHome();
+  };
+  document.body.appendChild(m);
+};
+window.addEventListener("popstate", (e) => {
+  const st = e.state || { view: "home" };
+  if (st.view === "maker" && state.category) go(st.step, false);
+  else showHome(false);
+});
+history.replaceState({ view: "home" }, "");
 $("#btn-sample").onclick = () => write("sample");
 $("#btn-ai").onclick = () => write("ai");
 $("#btn-export").onclick = doExport;

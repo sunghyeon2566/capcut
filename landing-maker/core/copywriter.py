@@ -95,9 +95,47 @@ def _brief(category_key, info):
     return "\n".join(lines)
 
 
-def write_with_claude(api_key, category_key, info, images, documents):
-    """images: [(slot, mime, bytes)], documents: [(name, mime, bytes)]"""
+# Claude Opus 5.5 요금 (1백만 토큰당 달러). 실제 청구는 Claude 콘솔에서 확인하세요.
+PRICE_IN, PRICE_OUT = 4.0, 20.0
+
+
+def cost_usd(usage):
+    """응답의 사용량으로 이번 요청 비용(달러)을 계산합니다. 생각(thinking)도 출력에 포함돼요."""
+    cin = (usage.input_tokens or 0) + (getattr(usage, "cache_creation_input_tokens", 0) or 0) * 1.25 \
+        + (getattr(usage, "cache_read_input_tokens", 0) or 0) * 0.1
+    return round(cin * PRICE_IN / 1e6 + (usage.output_tokens or 0) * PRICE_OUT / 1e6, 4)
+
+
+def _ask(api_key, content, schema, system=SYSTEM):
     client = anthropic.Anthropic(api_key=api_key)
+    response = client.beta.messages.create(
+        model=MODEL,
+        max_tokens=16000,
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",
+        system=system,
+        output_config={"effort": "medium", "format": {"type": "json_schema", "schema": schema}},
+        messages=[{"role": "user", "content": content}],
+    )
+    if response.stop_reason == "refusal":
+        raise RuntimeError("AI가 이 자료로는 문구를 쓰지 않았어요. 자료 내용을 확인해 주세요.")
+    if response.stop_reason == "max_tokens":
+        raise RuntimeError("문구가 너무 길어 중간에 끊겼어요. 자료를 조금 줄여서 다시 해 주세요.")
+    text = next(b.text for b in response.content if b.type == "text")
+    return json.loads(text), cost_usd(response.usage)
+
+
+def _image_blocks(images):
+    blocks = []
+    for slot, mime, data in images:
+        blocks.append({"type": "text", "text": f"[사진 칸: {slot} — {IMAGE_SLOTS.get(slot, slot)}]"})
+        blocks.append({"type": "image", "source": {
+            "type": "base64", "media_type": mime, "data": base64.b64encode(data).decode()}})
+    return blocks
+
+
+def write_with_claude(api_key, category_key, info, images, documents):
+    """images: [(slot, mime, bytes)], documents: [(name, mime, bytes)] → (page, 비용 달러)"""
     content = []
     for name, mime, data in documents:
         if mime == "application/pdf":
@@ -106,31 +144,45 @@ def write_with_claude(api_key, category_key, info, images, documents):
                 "data": base64.b64encode(data).decode()}})
         else:
             content.append({"type": "text", "text": f"[첨부 문서: {name}]\n{data.decode('utf-8', 'ignore')}"})
-    for slot, mime, data in images:
-        content.append({"type": "text", "text": f"[사진 칸: {slot} — {IMAGE_SLOTS.get(slot, slot)}]"})
-        content.append({"type": "image", "source": {
-            "type": "base64", "media_type": mime, "data": base64.b64encode(data).decode()}})
+    content += _image_blocks(images)
     slots = ", ".join(s for s, _, _ in images) or "없음"
     content.append({"type": "text", "text": _brief(category_key, info) + f"\n받은 사진 칸: {slots}"})
-
-    response = client.beta.messages.create(
-        model=MODEL,
-        max_tokens=16000,
-        betas=["server-side-fallback-2026-07-01"],
-        fallbacks="default",
-        system=SYSTEM,
-        output_config={"effort": "medium", "format": {"type": "json_schema", "schema": PAGE_SCHEMA}},
-        messages=[{"role": "user", "content": content}],
-    )
-    if response.stop_reason == "refusal":
-        raise RuntimeError("AI가 이 자료로는 문구를 쓰지 않았어요. 자료 내용을 확인해 주세요.")
-    if response.stop_reason == "max_tokens":
-        raise RuntimeError("문구가 너무 길어 중간에 끊겼어요. 자료를 조금 줄여서 다시 해 주세요.")
-    text = next(b.text for b in response.content if b.type == "text")
-    page = json.loads(text)
+    page, usd = _ask(api_key, content, PAGE_SCHEMA)
     order = CATEGORIES[category_key]["sections"]
     page["sections"] = [s for s in page["sections"] if s["type"] in order]
-    return page
+    return page, usd
+
+
+# 사진 한 장으로 자동 완성: AI가 사진을 보고 랜딩 종류 · 이름 · 한 줄 소개까지 정합니다.
+QUICK_SCHEMA = {
+    **PAGE_SCHEMA,
+    "properties": {
+        **PAGE_SCHEMA["properties"],
+        "category": {"type": "string", "enum": list(CATEGORIES)},
+        "subject": {"type": "string"},
+        "tagline": {"type": "string"},
+    },
+    "required": PAGE_SCHEMA["required"] + ["category", "subject", "tagline"],
+}
+
+QUICK_SYSTEM = SYSTEM + """
+
+이번에는 사진(과 짧은 메모)만 받습니다. 먼저 사진에 무엇이 있는지 알아보고,
+가장 맞는 랜딩 종류(category)를 고른 뒤 그 종류의 섹션 순서대로 문구를 쓰세요.
+subject 는 상품 · 가게 · 강의 등의 이름(사진이나 메모에 이름이 없으면 사진을 보고 짓되 과장하지 마세요),
+tagline 은 한 줄 소개입니다. 사진만으로 알 수 없는 가격 · 수치 · 후기 · 날짜는 쓰지 말고,
+proof 섹션은 숫자 없이 "이런 점을 확인해 보세요" 같은 근거로 채우세요."""
+
+
+def write_quick(api_key, images, memo):
+    orders = "\n".join(f"- {k} ({c['name']}): {', '.join(c['sections'])}" for k, c in CATEGORIES.items())
+    content = _image_blocks(images)
+    content.append({"type": "text", "text": f"랜딩 종류와 섹션 순서:\n{orders}\n\n메모: {memo or '없음'}\n"
+                                            f"받은 사진 칸: {', '.join(s for s, _, _ in images)}"})
+    page, usd = _ask(api_key, content, QUICK_SCHEMA, QUICK_SYSTEM)
+    order = CATEGORIES[page["category"]]["sections"]
+    page["sections"] = [s for s in page["sections"] if s["type"] in order]
+    return page, usd
 
 
 def _blank(kind, **kw):

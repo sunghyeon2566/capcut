@@ -16,7 +16,7 @@ from pathlib import Path
 from flask import Flask, abort, jsonify, render_template, request, send_from_directory
 
 from core.catalog import CATEGORIES, FONTS, IMAGE_SLOTS, LINK_SLOTS, THEMES
-from core.copywriter import write_sample, write_with_claude
+from core.copywriter import write_quick, write_sample, write_with_claude
 from core.render import data_uri, export_all, render_html
 
 # exe 로 묶였을 때는 exe 옆 폴더에 작업파일 · 설정을 둡니다.
@@ -69,9 +69,23 @@ def home():
     return render_template("index.html", catalog=catalog, samples=samples)
 
 
+USD_KRW = 1450  # 비용 안내용 환율 (실제 청구는 달러, Claude 콘솔에서 확인)
+
+
+def add_cost(usd):
+    """이번 AI 사용 비용을 누적하고, 화면에 보여 줄 값을 돌려줍니다."""
+    cfg = load_config()
+    cfg["total_usd"] = round(cfg.get("total_usd", 0) + usd, 4)
+    save_config(cfg)
+    return {"usd": usd, "krw": round(usd * USD_KRW), "totalUsd": cfg["total_usd"],
+            "totalKrw": round(cfg["total_usd"] * USD_KRW)}
+
+
 @app.get("/api/config")
 def get_config():
-    return jsonify(hasKey=bool(load_config().get("api_key")))
+    cfg = load_config()
+    total = cfg.get("total_usd", 0)
+    return jsonify(hasKey=bool(cfg.get("api_key")), totalUsd=total, totalKrw=round(total * USD_KRW))
 
 
 @app.post("/api/config")
@@ -123,12 +137,40 @@ def write():
                 for f in (folder / "사진").iterdir():
                     mime = "image/png" if f.suffix == ".png" else "image/webp" if f.suffix == ".webp" else "image/jpeg"
                     images.append((f.stem, mime, f.read_bytes()))
-            page = write_with_claude(key, category, info, images, docs)
-        else:
-            page = write_sample(category, info, have)
+            page, usd = write_with_claude(key, category, info, images, docs)
+            return jsonify(ok=True, job=job, page=page, cost=add_cost(usd))
+        page = write_sample(category, info, have)
     except Exception as e:  # 화면에 쉬운 말로 보여 줍니다.
         return jsonify(ok=False, error=friendly(e)), 500
     return jsonify(ok=True, job=job, page=page)
+
+
+QUICK_SLOTS = ["main", "product", "place", "review"]
+
+
+@app.post("/api/quick")
+def quick():
+    """사진 한 장(최대 4장)으로 랜딩 종류 · 문구까지 자동 완성"""
+    key = load_config().get("api_key")
+    if not key:
+        return jsonify(ok=False, error="먼저 오른쪽 위 🔑 내 API 키를 넣어 주세요."), 400
+    files = [f for f in request.files.getlist("photos") if f.mimetype in IMG_TYPES][:4]
+    if not files:
+        return jsonify(ok=False, error="사진을 한 장 이상 넣어 주세요."), 400
+    job = uuid.uuid4().hex[:12]
+    folder = job_dir(job) / "사진"
+    folder.mkdir(parents=True, exist_ok=True)
+    images = []
+    for slot, f in zip(QUICK_SLOTS, files):
+        data = f.read()
+        ext = {"image/png": ".png", "image/webp": ".webp"}.get(f.mimetype, ".jpg")
+        (folder / f"{slot}{ext}").write_bytes(data)
+        images.append((slot, f.mimetype, data))
+    try:
+        page, usd = write_quick(key, images, (request.form.get("memo") or "").strip())
+    except Exception as e:
+        return jsonify(ok=False, error=friendly(e)), 500
+    return jsonify(ok=True, job=job, page=page, cost=add_cost(usd))
 
 
 def friendly(e):

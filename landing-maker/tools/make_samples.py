@@ -16,14 +16,14 @@ from core.copywriter import write_sample  # noqa: E402
 from core.render import _launch, render_html  # noqa: E402
 
 SAMPLES = {
-    "lecture": ("유튜브 수익화 클래스", "4주 만에 첫 수익까지", ["pop", "trust"]),
-    "free_class": ("AI 영상 무료 특강", "편집 몰라도 1시간이면 완성", ["neon", "pop"]),
+    "lecture": ("왕초보 유튜브 수익화 4주 과정", "4주 만에 첫 수익까지 함께해요", ["pop", "trust"]),
+    "free_class": ("스마트폰 사진 무료 특강", "1시간이면 인생 사진 완성", ["neon", "pop"]),
     "product": ("저당 수제 그래놀라", "아침 한 그릇, 속이 편해요", ["warm", "clean"]),
-    "company": ("딥마크 크리에이티브", "브랜드를 영상으로 말합니다", ["trust", "premium"]),
+    "company": ("한빛 인테리어", "20년 경력, 집을 새로 짓듯 고칩니다", ["trust", "premium"]),
     "store": ("동네 수제버거", "패티를 매일 아침 직접 빚어요", ["warm", "pop"]),
-    "service": ("자동 편집 서비스", "올리면 30분 뒤 완성 영상", ["neon", "clean"]),
-    "event": ("30일 쇼츠 챌린지", "매일 1편, 함께 올려요", ["pop", "neon"]),
-    "seminar": ("2027 콘텐츠 트렌드 세미나", "현업 전문가 5인의 인사이트", ["premium", "trust"]),
+    "service": ("세무 기장 대행 서비스", "사장님은 장사만, 세금은 저희가", ["neon", "clean"]),
+    "event": ("30일 걷기 챌린지", "매일 30분, 함께 걸어요", ["pop", "neon"]),
+    "seminar": ("2027 부동산 트렌드 세미나", "현업 전문가 5인의 인사이트", ["premium", "trust"]),
 }
 
 
