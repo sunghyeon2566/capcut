@@ -462,10 +462,18 @@ function showPublish() {
   $("#btn-zip").href = `/api/download/${state.job}`;
   showUrl();
 }
+// Netlify 새 계정은 새 사이트가 '나만 보기(Private)'로 만들어져서, 다른 사람 · 휴대폰에서는 로그인하라고 나와요.
+// 공개 설정은 Netlify 가 프로그램에서 바꾸지 못하게 해 두어서, 처음 한 번 직접 바꾸는 방법을 보여 줘요.
+function publicNote(url) {
+  const name = String(url).replace(/^https?:\/\//, "").split(".")[0];
+  return `<div class="pub-note">📱 <b>휴대폰 · 다른 사람이 열 때 'Netlify 로그인'이 나오면</b> 아직 '나만 보기(Private)' 상태예요. 처음 한 번만 공개로 바꿔 주세요.
+    <ol><li><a href="https://app.netlify.com/projects/${esc(name)}/configuration/general#project-visibility" target="_blank" rel="noopener">이 사이트 공개 설정 열기</a> → <b>Edit visibility</b> → <b>Public</b> → <b>Save</b></li>
+    <li>앞으로 만드는 사이트도 저절로 공개되게: Netlify 왼쪽 위 팀 이름 → <b>Team settings</b> → <b>General</b> → <b>Visitor access</b> → <b>Default project visibility</b> → <b>Public for new projects</b> → <b>Save</b></li></ol></div>`;
+}
 function showUrl() {
   $("#pub-result").innerHTML = state.url ? `<div class="pub-url">🔗 <a href="${esc(state.url)}" target="_blank" rel="noopener">${esc(state.url)}</a>
     <button class="ghost small" id="copy-url">📋 주소 복사</button></div>
-    <p class="hint">고친 뒤 다시 [🌐 웹 링크 만들기]를 누르면 같은 주소가 새 내용으로 바뀌어요. (반영까지 몇 초 걸려요)</p>` : "";
+    <p class="hint">고친 뒤 다시 [🌐 웹 링크 만들기]를 누르면 같은 주소가 새 내용으로 바뀌어요. (반영까지 몇 초 걸려요)</p>${publicNote(state.url)}` : "";
   const c = $("#copy-url");
   if (c) c.onclick = () => { navigator.clipboard.writeText(state.url); c.textContent = "✅ 복사했어요"; };
 }

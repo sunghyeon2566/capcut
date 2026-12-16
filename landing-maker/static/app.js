@@ -310,6 +310,14 @@ async function doExport() {
   } catch (e) { $("#result").innerHTML = `<p class="err">${esc(e.message)}</p>`; } finally { loading(false); }
 }
 
+// Netlify 새 계정은 새 사이트가 '나만 보기(Private)'로 만들어져서, 다른 사람 · 휴대폰에서는 로그인하라고 나와요.
+// 공개 설정은 Netlify 가 프로그램에서 바꾸지 못하게 해 두어서, 처음 한 번 직접 바꾸는 방법을 보여 줘요.
+function publicNote(url) {
+  const name = String(url).replace(/^https?:\/\//, "").split(".")[0];
+  return `<div class="pub-note">📱 <b>휴대폰 · 다른 사람이 열 때 'Netlify 로그인'이 나오면</b> 아직 '나만 보기(Private)' 상태예요. 처음 한 번만 공개로 바꿔 주세요.
+    <ol><li><a href="https://app.netlify.com/projects/${esc(name)}/configuration/general#project-visibility" target="_blank" rel="noopener">이 사이트 공개 설정 열기</a> → <b>Edit visibility</b> → <b>Public</b> → <b>Save</b></li>
+    <li>앞으로 만드는 사이트도 저절로 공개되게: Netlify 왼쪽 위 팀 이름 → <b>Team settings</b> → <b>General</b> → <b>Visitor access</b> → <b>Default project visibility</b> → <b>Public for new projects</b> → <b>Save</b></li></ol></div>`;
+}
 async function doPublish() {
   loading("웹 링크를 만드는 중이에요… (30초 안팎)");
   try {
@@ -319,7 +327,7 @@ async function doPublish() {
     if (j.need_token) { $("#m-netlify").hidden = false; return; }
     if (!j.ok) throw new Error(j.error);
     $("#pub-out").innerHTML = `<div class="pub-url"><a href="${esc(j.url)}" target="_blank" rel="noopener">${esc(j.url)}</a>
-      <button class="ghost" id="btn-copy-url">📋 링크 복사</button></div>`;
+      <button class="ghost" id="btn-copy-url">📋 링크 복사</button></div>${publicNote(j.url)}`;
     saveJob();
     $("#btn-copy-url").onclick = (e) => { navigator.clipboard.writeText(j.url); e.target.textContent = "✅ 복사했어요"; };
   } catch (e) { $("#pub-out").innerHTML = `<p class="err">${esc(e.message)}</p>`; } finally { loading(false); }
