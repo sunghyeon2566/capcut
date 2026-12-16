@@ -18,6 +18,7 @@ from flask import Flask, abort, jsonify, render_template, request, send_from_dir
 from core.catalog import CATEGORIES, FONTS, IMAGE_SLOTS, LINK_SLOTS, THEMES
 from core.copywriter import write_quick, write_sample, write_with_claude
 from core.render import data_uri, export_all, render_html
+from license import License
 
 # exe 로 묶였을 때는 exe 옆 폴더에 작업파일 · 설정을 둡니다.
 APP_DIR = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
@@ -31,6 +32,29 @@ app.config["MAX_CONTENT_LENGTH"] = 80 * 1024 * 1024
 app.json.sort_keys = False  # 카테고리 · 사진 칸 순서를 정의한 순서 그대로 유지
 app.jinja_env.policies["json.dumps_kwargs"] = {"sort_keys": False}
 IMG_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
+LICENSE = License("landing-maker", str(APP_DIR))  # 강사님 인증키 발급기에서는 '랜딩제작기'
+
+
+@app.before_request
+def need_license():
+    """인증 전에는 첫 화면과 인증 기능만 쓸 수 있어요 (인증키는 강사님 발급기에서 컴퓨터마다 만든다)"""
+    if request.path in ("/", "/api/license", "/favicon.ico") or request.path.startswith("/static/") or LICENSE.ok:
+        return None
+    return jsonify(error=LICENSE.error or "먼저 수강생 인증을 해 주세요.", license=True), 403
+
+
+@app.get("/api/license")
+def license_status():
+    return jsonify(LICENSE.status())
+
+
+@app.post("/api/license")
+def license_activate():
+    try:
+        LICENSE.activate((request.get_json(silent=True) or {}).get("key", ""))
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(LICENSE.status())
 
 
 def load_config():

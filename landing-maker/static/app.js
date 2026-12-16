@@ -406,5 +406,31 @@ $("#btn-key").onclick = async () => {
   $("#f-key").value = ""; $("#m-key").hidden = true; refreshKey();
 };
 
+/* ---------- 수강생 인증 (강사님 발급기 · 컴퓨터마다) ---------- */
+let LIC = {};
+async function checkLicense() {
+  try { LIC = await (await fetch("/api/license")).json(); } catch (e) { return; }
+  $("#lic-device").textContent = LIC.device || "";
+  $("#lock").hidden = !!LIC.ok;
+  $("#lic-err").textContent = LIC.error || "";
+  $("#lic-who").textContent = LIC.ok ? `✔ ${LIC.name}님` + (LIC.expires ? ` (~${LIC.expires})` : "") : "";
+  if (LIC.ok) refreshKey();
+}
+$("#lic-copy").onclick = (e) => { navigator.clipboard.writeText($("#lic-device").textContent); e.target.textContent = "✅ 복사했어요"; };
+$("#lic-go").onclick = async () => {
+  const r = await fetch("/api/license", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: $("#lic-key").value }) });
+  const j = await r.json();
+  if (!r.ok) { $("#lic-err").textContent = j.error; return; }
+  $("#lic-key").value = "";
+  checkLicense();
+};
+// 강사님이 사용을 멈추면(정지 명단) 켜 둔 화면도 잠그고, 다시 허용되면 저절로 풀기
+setInterval(async () => {
+  try {
+    const j = await (await fetch("/api/license")).json();
+    if (j.ok !== !!LIC.ok || (!j.ok && j.error !== LIC.error)) checkLicense();
+  } catch (e) {}
+}, 30000);
+
 buildHome();
-refreshKey();
+checkLicense();

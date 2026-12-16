@@ -146,3 +146,11 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--pink); bord
   .preview { position: static; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* 수강생 인증 */
+.lock { z-index: 50; backdrop-filter: blur(6px); }
+.lock textarea { width: 100%; font-family: Consolas, monospace; font-size: 13px; word-break: break-all; }
+.dev-code { font: 900 30px/1.2 Consolas, monospace; letter-spacing: .08em; text-align: center; padding: 14px; margin: 14px 0 10px;
+  border-radius: 12px; background: rgba(255,255,255,.06); border: 1px dashed rgba(255,255,255,.25); user-select: all; }
+.lic-err { color: #ff7a8a; min-height: 1.2em; font-size: 14px; }
+.topbar .who { align-self: center; font-size: 13px; color: #9fe3b0; margin-right: 4px; }
