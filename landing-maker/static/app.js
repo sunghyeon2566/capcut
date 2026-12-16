@@ -1,0 +1,277 @@
+// 랜딩제작기 화면 동작
+const C = window.CATALOG;
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+const state = { category: null, theme: "pop", font: "bold", job: null, page: null, files: {} };
+const SECTION_NAMES = { hero: "첫 화면", worry: "걱정 · 문제", answer: "해답", features: "번호 카드", compare: "비교",
+  proof: "실적 · 후기", audience: "이런 분께", offer: "혜택 · 선물", cta: "마무리 버튼" };
+const STAGE = { hero: "기", worry: "승", answer: "전", features: "전", compare: "전", proof: "전", audience: "결", offer: "결", cta: "결" };
+
+/* ---------- 메인 화면 ---------- */
+function buildHome() {
+  const cats = $("#cats");
+  Object.entries(C.categories).forEach(([key, c], i) => {
+    const b = document.createElement("button");
+    b.className = "cat" + (i === 1 ? " hot" : "");
+    b.style.setProperty("--g", c.glow);
+    b.innerHTML = `<span>${c.icon} ${esc(c.name)} →</span><small>${esc(c.desc)}</small>`;
+    b.onclick = () => openMaker(key);
+    cats.appendChild(b);
+  });
+  // 떠 있는 카드: 예시 랜딩 이미지를 무작위로 골라 배치
+  const spots = [
+    { l: "3%", t: "10%", r: -8 }, { l: "2%", t: "60%", r: 6 }, { l: "-7%", t: "35%", r: -3, blur: 1 },
+    { l: "82%", t: "9%", r: 7 }, { l: "83%", t: "58%", r: -6 }, { l: "93%", t: "33%", r: 4, blur: 1 },
+  ];
+  const pool = [...window.SAMPLES].sort(() => Math.random() - 0.5);
+  const floats = $("#floats");
+  spots.forEach((sp, i) => {
+    const name = pool[i % Math.max(pool.length, 1)];
+    if (!name) return;
+    const key = name.split("_")[0];
+    const label = (C.categories[key] || {}).name || "";
+    const d = document.createElement("div");
+    d.className = "float" + (sp.blur ? " blur" : "");
+    d.style.cssText = `left:${sp.l};top:${sp.t};transform:rotate(${sp.r}deg)`;
+    d.innerHTML = `<img src="/static/samples/${name}" alt=""><span>${esc(label)}</span>`;
+    floats.appendChild(d);
+  });
+}
+
+/* ---------- 만들기 화면 ---------- */
+function openMaker(key) {
+  state.category = key;
+  state.job = null; state.page = null; state.files = {};
+  const c = C.categories[key];
+  $("#cat-title").textContent = `${c.icon} ${c.name} 랜딩 만들기`;
+  $("#lb-subject").textContent = c.labels.subject;
+  $("#lb-features").textContent = c.labels.features;
+  $("#lb-offer").textContent = c.labels.offer;
+  $("#home").hidden = true; $("#maker").hidden = false;
+  buildThemes(); buildSlots(); buildLinks();
+  go(1);
+}
+
+function go(n) {
+  if (n >= 3 && !state.page) n = 2;
+  $$("[data-panel]").forEach((p) => (p.hidden = p.dataset.panel !== String(n)));
+  $$("#steps span").forEach((s) => {
+    const k = Number(s.dataset.step);
+    s.className = k === n ? "on" : k < n ? "done" : "";
+  });
+  if (n === 3) { buildEditor(); refreshPreview(); }
+  window.scrollTo(0, 0);
+}
+
+function buildThemes() {
+  const box = $("#themes"); box.innerHTML = "";
+  Object.entries(C.themes).forEach(([key, t]) => {
+    const b = document.createElement("button");
+    b.className = "theme" + (state.theme === key ? " on" : "");
+    const css = t.css;
+    b.innerHTML = `<div class="sw"><div style="background:linear-gradient(160deg,${css.bg1},${css.bg2});display:grid;place-items:center;color:${css.ink};font-weight:900;font-size:22px">가나다<br><span style="color:${css.accent}">강조</span></div>
+      <div style="background:${css.accent}"></div><div style="background:${css.dark}"></div></div>
+      <div class="tx"><b>${esc(t.name)}</b><small>${esc(t.desc)}</small></div>`;
+    b.onclick = () => { state.theme = key; buildThemes(); };
+    box.appendChild(b);
+  });
+  const fonts = $("#fonts"); fonts.innerHTML = "";
+  Object.entries(C.fonts).forEach(([key, f]) => {
+    const b = document.createElement("button");
+    b.className = "chip" + (state.font === key ? " on" : "");
+    b.textContent = f.name;
+    b.onclick = () => { state.font = key; buildThemes(); };
+    fonts.appendChild(b);
+  });
+  const sel = $("#pv-theme"); sel.innerHTML = "";
+  Object.entries(C.themes).forEach(([k, t]) => sel.add(new Option(t.name, k, false, k === state.theme)));
+}
+
+function buildSlots() {
+  const box = $("#slots"); box.innerHTML = "";
+  Object.entries(C.imageSlots).forEach(([slot, label]) => {
+    const el = document.createElement("label");
+    el.className = "slot";
+    el.innerHTML = `<b>＋</b>${esc(label)}<input type="file" accept="image/png,image/jpeg,image/webp">`;
+    const input = $("input", el);
+    input.onchange = () => {
+      const f = input.files[0]; if (!f) return;
+      state.files[slot] = f;
+      el.querySelectorAll("img,.x").forEach((n) => n.remove());
+      const img = document.createElement("img"); img.src = URL.createObjectURL(f); el.appendChild(img);
+      const x = document.createElement("button"); x.className = "x"; x.textContent = "×"; x.type = "button";
+      x.onclick = (e) => { e.preventDefault(); delete state.files[slot]; img.remove(); x.remove(); input.value = ""; };
+      el.appendChild(x);
+    };
+    box.appendChild(el);
+  });
+}
+
+function buildLinks() {
+  const box = $("#links"); box.innerHTML = "";
+  Object.entries(C.linkSlots).forEach(([key, label]) => {
+    box.insertAdjacentHTML("beforeend", `<label>${esc(label)}<input data-link="${key}" placeholder="https://"></label>`);
+  });
+}
+
+function collectInfo() {
+  const v = (id) => $("#f-" + id).value.trim();
+  return { subject: v("subject"), tagline: v("tagline"), date: v("date"), detail: v("detail"), target: v("target"),
+    features: v("features"), offer: v("offer"), proof: v("proof"), tone: v("tone") };
+}
+function collectLinks() {
+  const out = {};
+  $$("[data-link]").forEach((i) => { if (i.value.trim()) out[i.dataset.link] = i.value.trim(); });
+  return out;
+}
+
+async function write(mode) {
+  const info = collectInfo();
+  if (!info.subject) { alertBox("이름(제목) 칸을 먼저 적어 주세요."); $("#f-subject").focus(); return; }
+  const fd = new FormData();
+  fd.append("category", state.category); fd.append("mode", mode); fd.append("info", JSON.stringify(info));
+  if (state.job) fd.append("job", state.job);
+  Object.entries(state.files).forEach(([slot, f]) => fd.append("img_" + slot, f));
+  [...$("#f-docs").files].forEach((f) => fd.append("docs", f));
+  loading(mode === "ai" ? "AI가 자료를 읽고 기·승·전·결 문구를 쓰고 있어요… (1~2분)" : "예시 문구를 채우는 중…");
+  try {
+    const r = await fetch("/api/write", { method: "POST", body: fd });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error);
+    state.job = j.job; state.page = j.page; state.files = {};
+    if (!$("#f-name").value) $("#f-name").value = info.subject.replace(/\s+/g, "_").slice(0, 30);
+    go(3);
+  } catch (e) { alertBox(e.message); } finally { loading(false); }
+}
+
+/* ---------- 고치기 ---------- */
+function linesOf(arr) { return (arr || []).join("\n"); }
+function buildEditor() {
+  const box = $("#editor"); box.innerHTML = "";
+  const slotOpts = ["none", ...Object.keys(C.imageSlots)];
+  state.page.sections.forEach((s, i) => {
+    const d = document.createElement("div");
+    d.className = "sec";
+    const field = (key, label, rows) => rows
+      ? `<label>${label}<textarea rows="${rows}" data-k="${key}">${esc(s[key])}</textarea></label>`
+      : `<label>${label}<input data-k="${key}" value="${esc(s[key])}"></label>`;
+    let html = `<div class="sec-h"><span class="tag">${STAGE[s.type]}</span>${i + 1}. ${SECTION_NAMES[s.type]}<span class="sp"></span>
+      <button data-act="up">▲</button><button data-act="down">▼</button><button data-act="del">빼기</button></div>`;
+    html += field("kicker", "작은 제목") + field("title", "큰 제목 <small>[강조] · 줄바꿈 가능</small>", 2);
+    if (["hero", "answer", "proof", "offer", "cta"].includes(s.type)) html += field("sub", "설명", 2);
+    if (["worry", "audience", "offer", "proof"].includes(s.type))
+      html += `<label>${s.type === "worry" ? "말풍선" : s.type === "proof" ? "후기 한 줄" : "목록"} <small>(한 줄에 하나)</small><textarea rows="3" data-list="items">${esc(linesOf(s.items))}</textarea></label>`;
+    if (["answer", "features"].includes(s.type))
+      html += `<label>카드 <small>(아이콘 | 제목 | 설명, 한 줄에 하나)</small><textarea rows="4" data-cards>${esc((s.cards || []).map((c) => [c.icon, c.title, c.desc].join(" | ")).join("\n"))}</textarea></label>`;
+    if (s.type === "proof")
+      html += `<label>큰 숫자 <small>(숫자 | 설명)</small><textarea rows="2" data-stats>${esc((s.stats || []).map((x) => x.value + " | " + x.label).join("\n"))}</textarea></label>`;
+    if (s.type === "compare")
+      html += field("before_title", "왼쪽 제목") + `<label>왼쪽 목록<textarea rows="3" data-list="before">${esc(linesOf(s.before))}</textarea></label>` +
+        field("after_title", "오른쪽 제목") + `<label>오른쪽 목록<textarea rows="3" data-list="after">${esc(linesOf(s.after))}</textarea></label>`;
+    if (s.type === "cta") html += field("button", "버튼 글자");
+    html += `<label>사진<select data-k="image">${slotOpts.map((o) => `<option value="${o}" ${s.image === o ? "selected" : ""}>${o === "none" ? "사진 없음" : esc(C.imageSlots[o])}</option>`).join("")}</select></label>`;
+    d.innerHTML = html;
+    d.addEventListener("input", () => { readSection(d, s); schedulePreview(); });
+    d.querySelector('[data-act="up"]').onclick = () => move(i, -1);
+    d.querySelector('[data-act="down"]').onclick = () => move(i, 1);
+    d.querySelector('[data-act="del"]').onclick = () => { state.page.sections.splice(i, 1); buildEditor(); refreshPreview(); };
+    box.appendChild(d);
+  });
+  box.insertAdjacentHTML("beforeend", `<div class="sec"><label>썸네일 큰 문구<input id="th-title" value="${esc(state.page.thumb_title)}"></label>
+    <label>썸네일 한 줄<input id="th-sub" value="${esc(state.page.thumb_sub)}"></label></div>`);
+  $("#th-title").oninput = (e) => { state.page.thumb_title = e.target.value; schedulePreview(); };
+  $("#th-sub").oninput = (e) => { state.page.thumb_sub = e.target.value; schedulePreview(); };
+}
+function readSection(d, s) {
+  $$("[data-k]", d).forEach((el) => (s[el.dataset.k] = el.value));
+  $$("[data-list]", d).forEach((el) => (s[el.dataset.list] = el.value.split("\n").map((x) => x.trim()).filter(Boolean)));
+  const cards = $("[data-cards]", d);
+  if (cards) s.cards = cards.value.split("\n").filter((x) => x.trim()).map((l) => {
+    const [icon = "", title = "", desc = ""] = l.split("|").map((x) => x.trim());
+    return { icon, title, desc };
+  });
+  const stats = $("[data-stats]", d);
+  if (stats) s.stats = stats.value.split("\n").filter((x) => x.trim()).map((l) => {
+    const [value = "", label = ""] = l.split("|").map((x) => x.trim());
+    return { value, label };
+  });
+}
+function move(i, dir) {
+  const a = state.page.sections, j = i + dir;
+  if (j < 0 || j >= a.length) return;
+  [a[i], a[j]] = [a[j], a[i]];
+  buildEditor(); refreshPreview();
+}
+
+let timer;
+function schedulePreview() { clearTimeout(timer); timer = setTimeout(refreshPreview, 500); }
+async function refreshPreview() {
+  const r = await fetch("/api/preview", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ job: state.job, page: state.page, category: state.category, theme: state.theme, font: state.font, info: collectInfo() }) });
+  const frame = $("#pv");
+  frame.srcdoc = await r.text();
+  frame.onload = () => {
+    const h = frame.contentDocument.documentElement.scrollHeight;
+    frame.style.height = h + "px";
+    frame.parentElement.scrollTop = 0;
+  };
+}
+
+/* ---------- 받기 ---------- */
+async function doExport() {
+  loading("랜딩 이미지 · 썸네일 · 웹페이지를 만드는 중이에요… (1분 안팎)");
+  try {
+    const r = await fetch("/api/export", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ job: state.job, page: state.page, category: state.category, theme: state.theme, font: state.font,
+        info: collectInfo(), links: collectLinks(), name: $("#f-name").value }) });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error);
+    const base = `/jobs/${state.job}/`;
+    $("#result").innerHTML = `<div class="big-links">
+        <a class="primary" href="${base}${encodeURIComponent(j.zip)}?dl=1">⬇ 전체 한 번에 받기 (zip)</a>
+        <a class="ghost" href="${base}${encodeURIComponent(j.files[0])}" target="_blank">🌐 웹페이지 열어 보기</a>
+        <button class="ghost" id="btn-folder">📂 완성 파일 폴더 열기</button></div>
+      <p class="hint">완성 파일 위치: ${esc(j.folder)}</p>
+      <div class="files">${j.files.filter((f) => f.endsWith(".png")).map((f) =>
+        `<a href="${base}${encodeURIComponent(f)}?dl=1"><img src="${base}${encodeURIComponent(f)}" alt=""><span>${esc(f)}</span></a>`).join("")}</div>`;
+    $("#btn-folder").onclick = () => fetch("/api/open-folder", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ job: state.job }) });
+  } catch (e) { $("#result").innerHTML = `<p class="err">${esc(e.message)}</p>`; } finally { loading(false); }
+}
+
+/* ---------- 공통 ---------- */
+function loading(msg) { $("#loading").hidden = !msg; if (msg) $("#loading-msg").textContent = msg; }
+function alertBox(msg) {
+  const m = document.createElement("div");
+  m.className = "modal";
+  m.innerHTML = `<div class="mbox"><p>${esc(msg)}</p><div class="actions"><button class="primary">확인</button></div></div>`;
+  m.querySelector("button").onclick = () => m.remove();
+  document.body.appendChild(m);
+}
+async function refreshKey() {
+  const j = await (await fetch("/api/config")).json();
+  $("#key-state").textContent = j.hasKey ? "✅" : "";
+}
+
+document.addEventListener("click", (e) => {
+  const open = e.target.closest("[data-open]");
+  if (open) $("#m-" + open.dataset.open).hidden = false;
+  if (e.target.closest("[data-close]")) e.target.closest(".modal").hidden = true;
+  const g = e.target.closest("[data-goto]");
+  if (g) go(Number(g.dataset.goto));
+});
+$("#go-home").onclick = () => { $("#maker").hidden = true; $("#home").hidden = false; window.scrollTo(0, 0); };
+$("#btn-sample").onclick = () => write("sample");
+$("#btn-ai").onclick = () => write("ai");
+$("#btn-export").onclick = doExport;
+$("#pv-theme").onchange = (e) => { state.theme = e.target.value; buildThemes(); refreshPreview(); };
+$("#btn-key").onclick = async () => {
+  const r = await fetch("/api/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ api_key: $("#f-key").value }) });
+  const j = await r.json();
+  if (!j.ok) return alertBox(j.error);
+  $("#f-key").value = ""; $("#m-key").hidden = true; refreshKey();
+};
+
+buildHome();
+refreshKey();

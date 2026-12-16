@@ -1,0 +1,201 @@
+"""랜딩제작기 — 더블클릭하면 인터넷 창으로 제작 화면이 열리는 프로그램.
+
+흐름: 랜딩 종류 고르기 → 느낌 · 색상 고르기 → 자료 넣기 → AI 문구(또는 예시 문구)
+      → 고치기 · 미리보기 → 이미지 · 썸네일 · 웹페이지 받기
+"""
+
+import json
+import os
+import re
+import sys
+import threading
+import uuid
+import webbrowser
+from pathlib import Path
+
+from flask import Flask, abort, jsonify, render_template, request, send_from_directory
+
+from core.catalog import CATEGORIES, FONTS, IMAGE_SLOTS, LINK_SLOTS, THEMES
+from core.copywriter import write_sample, write_with_claude
+from core.render import data_uri, export_all, render_html
+
+# exe 로 묶였을 때는 exe 옆 폴더에 작업파일 · 설정을 둡니다.
+APP_DIR = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
+RES_DIR = Path(getattr(sys, "_MEIPASS", APP_DIR))
+JOBS = APP_DIR / "작업파일"
+CONFIG = APP_DIR / "설정.json"
+PORT = int(os.environ.get("LANDING_PORT", "5070"))
+
+app = Flask(__name__, template_folder=str(RES_DIR / "templates"), static_folder=str(RES_DIR / "static"))
+app.config["MAX_CONTENT_LENGTH"] = 80 * 1024 * 1024
+app.json.sort_keys = False  # 카테고리 · 사진 칸 순서를 정의한 순서 그대로 유지
+app.jinja_env.policies["json.dumps_kwargs"] = {"sort_keys": False}
+IMG_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
+
+
+def load_config():
+    try:
+        return json.loads(CONFIG.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def save_config(cfg):
+    CONFIG.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def job_dir(job):
+    if not re.fullmatch(r"[0-9a-f]{12}", job or ""):
+        abort(400)
+    return JOBS / job
+
+
+def job_images(job):
+    """작업 폴더에 저장된 사진 칸 → data URI"""
+    folder = job_dir(job) / "사진"
+    images = {}
+    if folder.exists():
+        for f in folder.iterdir():
+            mime = "image/png" if f.suffix == ".png" else "image/webp" if f.suffix == ".webp" else "image/jpeg"
+            images[f.stem] = data_uri(mime, f.read_bytes())
+    return images
+
+
+@app.get("/")
+def home():
+    catalog = {"categories": CATEGORIES, "themes": THEMES, "fonts": FONTS,
+               "imageSlots": IMAGE_SLOTS, "linkSlots": LINK_SLOTS}
+    samples = sorted(p.name for p in (RES_DIR / "static" / "samples").glob("*.png"))
+    return render_template("index.html", catalog=catalog, samples=samples)
+
+
+@app.get("/api/config")
+def get_config():
+    return jsonify(hasKey=bool(load_config().get("api_key")))
+
+
+@app.post("/api/config")
+def set_config():
+    key = (request.json or {}).get("api_key", "").strip()
+    if key and not key.startswith("sk-ant-"):
+        return jsonify(ok=False, error="키는 sk-ant- 로 시작해요. 다시 복사해 주세요."), 400
+    cfg = load_config()
+    cfg["api_key"] = key
+    save_config(cfg)
+    return jsonify(ok=True)
+
+
+@app.post("/api/write")
+def write():
+    form = request.form
+    category = form.get("category")
+    if category not in CATEGORIES:
+        abort(400)
+    info = json.loads(form.get("info") or "{}")
+    job = form.get("job") or uuid.uuid4().hex[:12]
+    folder = job_dir(job)
+    (folder / "사진").mkdir(parents=True, exist_ok=True)
+
+    images, docs = [], []
+    for slot in IMAGE_SLOTS:
+        f = request.files.get(f"img_{slot}")
+        if f and f.mimetype in IMG_TYPES:
+            data = f.read()
+            ext = {"image/png": ".png", "image/webp": ".webp"}.get(f.mimetype, ".jpg")
+            for old in (folder / "사진").glob(f"{slot}.*"):
+                old.unlink()
+            (folder / "사진" / f"{slot}{ext}").write_bytes(data)
+            images.append((slot, f.mimetype, data))
+    for f in request.files.getlist("docs"):
+        if f.filename:
+            mime = "application/pdf" if f.filename.lower().endswith(".pdf") else "text/plain"
+            docs.append((f.filename, mime, f.read()))
+    # 이번에 새로 올리지 않은 사진 칸도 이전에 올린 것이 있으면 씁니다.
+    have = {s for s, _, _ in images} | set(job_images(job))
+
+    try:
+        if form.get("mode") == "ai":
+            key = load_config().get("api_key")
+            if not key:
+                return jsonify(ok=False, error="먼저 오른쪽 위 🔑 내 API 키를 넣어 주세요."), 400
+            # 다시 쓸 때는 저장된 사진도 AI가 보도록 함께 보냅니다.
+            if not images:
+                for f in (folder / "사진").iterdir():
+                    mime = "image/png" if f.suffix == ".png" else "image/webp" if f.suffix == ".webp" else "image/jpeg"
+                    images.append((f.stem, mime, f.read_bytes()))
+            page = write_with_claude(key, category, info, images, docs)
+        else:
+            page = write_sample(category, info, have)
+    except Exception as e:  # 화면에 쉬운 말로 보여 줍니다.
+        return jsonify(ok=False, error=friendly(e)), 500
+    return jsonify(ok=True, job=job, page=page)
+
+
+def friendly(e):
+    import anthropic
+    if isinstance(e, anthropic.AuthenticationError):
+        return "API 키가 올바르지 않아요. 🔑 내 API 키에 다시 넣어 주세요."
+    if isinstance(e, anthropic.PermissionDeniedError):
+        return "이 키로는 쓸 수 없어요. Claude 콘솔에서 키 권한을 확인해 주세요."
+    if isinstance(e, anthropic.RateLimitError):
+        return "잠시 사용량이 많아요. 1분 뒤에 다시 해 주세요."
+    if isinstance(e, anthropic.BadRequestError) and "credit" in str(e).lower():
+        return "크레딧이 부족해요. console.anthropic.com → Billing 에서 충전해 주세요."
+    if isinstance(e, anthropic.APIConnectionError):
+        return "인터넷 연결을 확인해 주세요."
+    return f"문제가 생겼어요: {e}"
+
+
+@app.post("/api/preview")
+def preview():
+    body = request.json or {}
+    html = render_html(body["page"], body["category"], body["theme"], body["font"],
+                       job_images(body["job"]), body.get("info") or {})
+    return html
+
+
+@app.post("/api/export")
+def export():
+    body = request.json or {}
+    job = body["job"]
+    name = re.sub(r'[\\/:*?"<>|\s]+', "_", (body.get("name") or "랜딩").strip())[:40] or "랜딩"
+    html = render_html(body["page"], body["category"], body["theme"], body["font"],
+                       job_images(job), body.get("info") or {})
+    try:
+        files, zipname = export_all(html, body["page"], body["category"], body["theme"],
+                                    body.get("links") or {}, body.get("info") or {},
+                                    job_dir(job) / "out", name)
+    except Exception as e:
+        return jsonify(ok=False, error=f"이미지를 그리지 못했어요. Microsoft Edge 가 설치되어 있는지 확인해 주세요. ({e})"), 500
+    return jsonify(ok=True, files=files, zip=zipname, folder=str(job_dir(job) / "out"))
+
+
+@app.get("/jobs/<job>/<path:name>")
+def download(job, name):
+    return send_from_directory(job_dir(job) / "out", name, as_attachment=request.args.get("dl") == "1")
+
+
+@app.post("/api/open-folder")
+def open_folder():
+    path = job_dir((request.json or {}).get("job")) / "out"
+    if hasattr(os, "startfile") and path.exists():
+        os.startfile(path)  # 윈도우: 탐색기로 열기
+        return jsonify(ok=True)
+    return jsonify(ok=False, folder=str(path))
+
+
+def main():
+    JOBS.mkdir(parents=True, exist_ok=True)
+    url = f"http://127.0.0.1:{PORT}"
+    print("=" * 50)
+    print("  랜딩제작기가 켜졌어요.")
+    print(f"  인터넷 창이 안 열리면 주소창에 {url}")
+    print("  이 검은 창을 닫으면 프로그램이 꺼져요.")
+    print("=" * 50)
+    if not os.environ.get("LANDING_NO_BROWSER"):
+        threading.Timer(1.2, lambda: webbrowser.open(url)).start()
+    app.run(host="127.0.0.1", port=PORT, debug=False)
+
+
+if __name__ == "__main__":
+    main()

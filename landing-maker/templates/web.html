@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ page.page_title }}</title>
+<meta property="og:title" content="{{ page.page_title }}">
+<meta property="og:description" content="{{ page.thumb_sub }}">
+<style>
+  /* 완성 웹페이지: 랜딩 이미지를 세로로 쌓고, 링크 버튼은 실제로 눌리게 둡니다. */
+  :root { --bg: #000; --fg: #fff; --muted: #b8b8b8; --accent: {{ theme.css.accent }}; --on: #fff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; word-break: keep-all;
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  main { max-width: 720px; margin: 0 auto; padding-block: 24px 0; display: flex; flex-direction: column; gap: 20px; }
+  .thumb, .imgs img { display: block; width: 100%; height: auto; }
+  .thumb { border-radius: 18px; }
+  .imgs { border-radius: 18px; overflow: hidden; }
+  .end { text-align: center; padding-block: 32px 24px; display: flex; flex-direction: column; gap: 14px; }
+  .end p { margin: 0; font-size: 20px; font-weight: 700; }
+  .btn { display: block; text-align: center; border-radius: 999px; background: var(--accent); color: var(--on); font-weight: 900; font-size: clamp(20px, 5.4vw, 26px); padding: 20px; text-decoration: none; }
+  .btn.sub { background: #222; border: 2px solid #444; }
+  .btn:active { transform: scale(.97); }
+  .bar { position: sticky; bottom: 0; background: var(--bg); padding-top: 10px; padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid #2c2c2c; }
+  @media (min-width: 900px) { body { zoom: .7; } }
+</style>
+</head>
+<body>
+<main>
+  {% if thumb %}<img class="thumb" src="{{ thumb }}" alt="{{ page.thumb_title }}">{% endif %}
+  <div class="imgs">{% for src in sheets %}<img src="{{ src }}" alt="" loading="{{ 'eager' if loop.first else 'lazy' }}">{% endfor %}</div>
+  <div class="end">
+    {% if info.date %}<p>{{ info.date }}</p>{% endif %}
+    {% for key, label in link_labels.items() %}{% if links.get(key) %}
+      <a class="btn{{ '' if loop.first or key == 'apply' else ' sub' }}" href="{{ links[key] }}" target="_blank" rel="noopener">{{ button_text if key == 'apply' else label.replace(' 링크', '') }}</a>
+    {% endif %}{% endfor %}
+  </div>
+  {% if first_link %}<div class="bar"><a class="btn" href="{{ first_link }}" target="_blank" rel="noopener">{{ button_text }}</a></div>{% endif %}
+</main>
+</body>
+</html>

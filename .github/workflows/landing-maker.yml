@@ -1,0 +1,37 @@
+name: 랜딩제작기 윈도우 빌드
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "landing-maker/**"
+      - ".github/workflows/landing-maker.yml"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: landing-maker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 필요한 패키지 설치
+        run: |
+          pip install -r requirements.txt pyinstaller
+      - name: exe 만들기
+        run: >
+          pyinstaller --noconfirm --onedir --name LandingMaker
+          --add-data "templates;templates" --add-data "static;static"
+          --collect-all playwright app.py
+      - name: 설명서 넣기
+        shell: pwsh
+        run: |
+          Copy-Item 사용설명서.txt dist/LandingMaker/
+          Rename-Item dist/LandingMaker/LandingMaker.exe 랜딩제작기.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 랜딩제작기-windows
+          path: landing-maker/dist/LandingMaker

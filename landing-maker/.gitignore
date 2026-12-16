@@ -1,0 +1,6 @@
+작업파일/
+설정.json
+__pycache__/
+build/
+dist/
+*.spec
