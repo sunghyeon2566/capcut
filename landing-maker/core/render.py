@@ -101,6 +101,7 @@ def export_all(export_html, page, category_key, theme_key, links, info, out_dir,
         view = browser.new_page(viewport={"width": 1280, "height": 1200}, device_scale_factor=1)
         view.goto(tmp.as_uri(), wait_until="networkidle")
         view.evaluate("document.fonts.ready")
+        view.evaluate("window.fitAll && window.fitAll()")  # 글꼴이 다 온 뒤 썸네일 글자 크기 맞추기
         loc = view.locator(".sheet")
         for i in range(loc.count()):
             fname = f"{name}_{i + 1:02d}.png"

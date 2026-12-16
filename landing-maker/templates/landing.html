@@ -14,6 +14,8 @@
   }
   * { box-sizing: border-box; margin: 0; }
   body { background: #333; font-family: var(--body); color: var(--ink); word-break: keep-all; }
+  /* 띄어쓰기 없는 긴 글자(모델명 · 숫자 · 주소)도 칸 밖으로 나가 잘리지 않게 줄을 바꿔요 */
+  .sheet, #thumb { overflow-wrap: anywhere; }
   em { font-style: normal; color: var(--accent); }
   .sheet { width: 1080px; padding: 96px 72px; display: flex; flex-direction: column; align-items: center; gap: 40px; text-align: center; position: relative; overflow: hidden; }
   .s-a { background: linear-gradient(180deg, var(--bg1), var(--bg2)); }
@@ -178,5 +180,20 @@
   </div>
   {% set ti = images.get('main') or images.get('product') or images.get('person') %}<div class="tp{{ ' has-img' if ti }}">{% if ti %}<img src="{{ ti }}" alt="">{% else %}{{ cat.icon }}{% endif %}</div>
 </section>
+<script>
+/* 썸네일은 크기가 정해져 있어서(1920 × 960), 글자가 길면 넘치지 않을 때까지 글자를 줄여요 */
+function fitThumb() {
+  const t = document.getElementById("thumb"); if (!t) return;
+  const col = t.firstElementChild, h1 = col.querySelector("h1"), p = col.querySelector("p");
+  let hs = 132, ps = 46;
+  const set = () => { h1.style.fontSize = hs + "px"; if (p) p.style.fontSize = ps + "px"; };
+  set();
+  const room = t.clientHeight - 160;   /* 위아래 여백 80px 씩 */
+  while (col.offsetHeight > room && hs > 40) { hs -= 4; if (ps > 28) ps -= 1; set(); }
+}
+window.fitAll = fitThumb;
+fitThumb();
+if (document.fonts) document.fonts.ready.then(fitThumb);
+</script>
 </body>
 </html>
