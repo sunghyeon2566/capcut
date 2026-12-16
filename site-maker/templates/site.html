@@ -1,0 +1,326 @@
+{#- 웹사이트 한 페이지. 위쪽 메뉴로 페이지를 오가는 홈페이지 (잡지처럼 큰 사진 · 넉넉한 여백).
+    style(브랜드 성격)에 따라 첫 화면 배치 · 모서리 · 버튼 모양이 달라집니다. -#}
+{%- macro E(path) -%}{% if edit %} data-e="{{ path }}"{% endif %}{%- endmacro -%}
+{%- macro href(u) -%}{{ u }}"{% if ext(u) %} target="_blank" rel="noopener"{% endif %}{%- endmacro -%}
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% if not is_home %}{{ page.nav }} · {% endif %}{{ site.name }}</title>
+<meta name="description" content="{{ site.tagline or site.footer }}">
+<meta property="og:title" content="{{ site.name }}">
+<meta property="og:description" content="{{ site.tagline or site.footer }}">
+<meta property="og:type" content="website">
+{% if og_image %}<meta property="og:image" content="{{ og_image }}"><meta name="twitter:card" content="summary_large_image">{% endif %}
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="{{ font_href }}">
+<style>
+:root{--bg:{{c.bg}};--alt:{{c.alt}};--accent:{{c.accent}};--deep:{{c.deep}};--ink:{{c.ink}};--on-accent:{{c.onAccent}};
+--accent-ink:{{c.accentInk}};--on-deep:{{c.onDeep}};--foot:{{c.footBg}};--on-foot:{{c.onFoot}};
+--head:"{{fonts.head}}","Noto Sans KR",serif;--body:"{{fonts.body}}","Noto Sans KR","Malgun Gothic",sans-serif;
+--r:6px;--btn-r:4px;--wrap:1180px;--gap:clamp(64px,9vw,128px)}
+[data-style=playful],[data-style=friendly]{--r:26px;--btn-r:999px}
+[data-style=quirky]{--r:18px;--btn-r:14px}
+[data-style=refined],[data-style=bold]{--r:0;--btn-r:0}
+[data-style=innovative]{--r:16px;--btn-r:12px}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.75;word-break:keep-all;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased}
+img{max-width:100%;display:block}
+a{color:inherit}
+h1,h2,h3{font-family:var(--head);font-weight:700;line-height:1.25;letter-spacing:-.02em;margin:0}
+p{margin:0 0 1em}
+.wrap{width:min(var(--wrap),100% - 40px);margin-inline:auto}
+.kicker{display:inline-block;font-size:13px;font-weight:700;letter-spacing:.14em;color:var(--accent-ink);margin-bottom:14px}
+[data-style=refined] .kicker{letter-spacing:.3em;font-weight:500}
+.btn{display:inline-flex;align-items:center;gap:8px;background:var(--accent);color:var(--on-accent);text-decoration:none;font-weight:700;
+  padding:15px 30px;border-radius:var(--btn-r);border:2px solid var(--accent);transition:transform .15s,box-shadow .15s;font-size:16px}
+.btn:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(0,0,0,.15)}
+.btn.line{background:transparent;color:inherit;border-color:currentColor}
+[data-style=quirky] .btn{box-shadow:4px 4px 0 var(--ink);border-color:var(--ink)}
+[data-style=bold] .btn{text-transform:uppercase;padding:18px 36px;font-size:17px}
+[data-style=innovative] .btn{background:linear-gradient(120deg,var(--accent),var(--deep));border:0;color:#fff}
+
+/* 위쪽 메뉴 */
+header.top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid color-mix(in srgb,var(--ink) 10%,transparent)}
+.top .wrap{display:flex;align-items:center;gap:24px;min-height:78px}
+.logo{display:flex;align-items:center;gap:10px;text-decoration:none;font-family:var(--head);font-size:23px;font-weight:700;letter-spacing:-.02em;margin-right:auto}
+.logo img{height:42px;width:auto}
+nav.menu{display:flex;gap:6px;flex-wrap:wrap}
+nav.menu a{text-decoration:none;font-size:15px;padding:8px 12px;border-radius:var(--btn-r);opacity:.78}
+nav.menu a:hover{opacity:1;background:color-mix(in srgb,var(--ink) 6%,transparent)}
+nav.menu a.on{opacity:1;font-weight:700;box-shadow:inset 0 -2px 0 var(--accent-ink)}
+[data-style=playful] nav.menu a.on,[data-style=friendly] nav.menu a.on{box-shadow:none;background:var(--accent);color:var(--on-accent)}
+.top .btn{padding:10px 20px;font-size:14px}
+#nav-t{display:none}
+.burger{display:none;font-size:26px;cursor:pointer;padding:6px 10px}
+
+/* 첫 화면 */
+.hero{position:relative;overflow:hidden}
+.hero.full{min-height:{{ '86vh' if is_home else '54vh' }};display:flex;align-items:flex-end;color:#fff;background:var(--deep)}
+.hero.full .bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hero.full::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.3),rgba(0,0,0,.68))}
+.hero.full .wrap{position:relative;z-index:2;padding:0 0 clamp(48px,8vw,96px)}
+.hero.full.noimg{color:var(--on-deep);align-items:center}
+.hero.full.noimg::after{background:radial-gradient(circle at 85% 15%,color-mix(in srgb,var(--accent) 45%,transparent),transparent 55%)}
+.hero h1{font-size:clamp(40px,{{ '7vw' if is_home else '5vw' }},{{ '92px' if is_home else '64px' }});max-width:16em}
+.hero .sub{font-size:clamp(17px,1.6vw,21px);max-width:36em;margin:22px 0 32px;opacity:.92}
+.hero.full .kicker{color:inherit;opacity:.85}
+.hero.split{background:var(--alt)}
+.hero.split .wrap{display:grid;grid-template-columns:1.05fr .95fr;gap:clamp(30px,5vw,70px);align-items:center;padding:clamp(56px,8vw,110px) 0}
+.hero.split .pic{border-radius:var(--r);overflow:hidden;aspect-ratio:4/5;box-shadow:0 30px 60px rgba(0,0,0,.12)}
+.hero.split .pic img{width:100%;height:100%;object-fit:cover}
+.hero.split .pic.ph{background:linear-gradient(135deg,var(--accent),var(--deep))}
+[data-style=playful] .hero.split .pic{border-radius:46% 54% 42% 58%/52% 40% 60% 48%}
+[data-style=quirky] .hero.split .pic{transform:rotate(2.5deg);border:3px solid var(--ink);box-shadow:10px 10px 0 var(--accent)}
+[data-style=innovative] .hero.split{background:var(--ink);color:#fff}
+[data-style=innovative] .hero.split::before{content:"";position:absolute;width:60vw;height:60vw;right:-20vw;top:-30vw;background:radial-gradient(circle,color-mix(in srgb,var(--accent) 55%,transparent),transparent 65%)}
+[data-style=innovative] .hero .kicker{color:var(--accent)}
+[data-style=bold] .hero h1{font-size:clamp(46px,{{ '9vw' if is_home else '6vw' }},{{ '128px' if is_home else '80px' }});line-height:1.05}
+
+/* 섹션 */
+section.s{padding:var(--gap) 0}
+section.s.alt{background:var(--alt)}
+section.s.dark{background:var(--deep);color:var(--on-deep)}
+.s h2{font-size:clamp(30px,4vw,50px);margin-bottom:22px}
+.s .lead{font-size:18px;opacity:.85;max-width:40em}
+.center{text-align:center}
+.center .lead{margin-inline:auto}
+.split2{display:grid;grid-template-columns:1fr 1fr;gap:clamp(30px,6vw,90px);align-items:center}
+.split2.rev .media{order:2}
+.media img{width:100%;border-radius:var(--r);aspect-ratio:4/5;object-fit:cover}
+[data-style=quirky] .media img{border:3px solid var(--ink);box-shadow:-10px 10px 0 var(--accent)}
+.points{list-style:none;padding:0;margin:22px 0 0;display:grid;gap:10px}
+.points li{display:flex;gap:12px;align-items:baseline;font-weight:600}
+.points li::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--accent);transform:translateY(-2px)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:22px;margin-top:44px}
+.card{background:var(--bg);border-radius:var(--r);padding:32px 28px;border:1px solid color-mix(in srgb,var(--ink) 10%,transparent)}
+section.alt .card{background:var(--bg)}
+section:not(.alt) .card{background:var(--alt);border-color:transparent}
+.card .n{font-family:var(--head);font-size:15px;color:var(--accent-ink);font-weight:700;margin-bottom:18px;display:block}
+.card h3{font-size:22px;margin-bottom:10px}
+.card p{opacity:.8;margin:0}
+.card .meta{display:block;margin-top:14px;font-size:14px;opacity:.6}
+[data-style=quirky] .card{border:3px solid var(--ink);box-shadow:6px 6px 0 var(--ink)}
+[data-style=bold] .card{border:0;border-top:6px solid var(--ink)}
+[data-style=refined] .card{background:transparent!important;border:0;border-top:1px solid color-mix(in srgb,var(--ink) 25%,transparent);padding:28px 0 0}
+[data-style=innovative] .card{backdrop-filter:blur(6px);box-shadow:0 20px 40px rgba(0,0,0,.06)}
+.rows{margin-top:40px;border-top:1px solid color-mix(in srgb,var(--ink) 18%,transparent)}
+.row{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.4fr) auto;gap:28px;padding:30px 0;border-bottom:1px solid color-mix(in srgb,var(--ink) 18%,transparent);align-items:baseline}
+.row h3{font-size:24px}
+.row .meta{display:block;font-size:14px;opacity:.6;margin-top:6px;font-family:var(--body)}
+.row p{margin:0;opacity:.82}
+.row .price{font-family:var(--head);font-weight:700;font-size:20px;white-space:nowrap;color:var(--accent-ink)}
+.steps{counter-reset:st;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:30px;margin-top:44px}
+.step{counter-increment:st}
+.step::before{content:counter(st,decimal-leading-zero);display:block;font-family:var(--head);font-size:44px;font-weight:700;color:var(--accent-ink);line-height:1;margin-bottom:16px}
+.step h3{font-size:20px;margin-bottom:8px}
+.step p{opacity:.8;margin:0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:30px;margin-top:40px}
+.stat b{display:block;font-family:var(--head);font-size:clamp(40px,5vw,64px);line-height:1.1;color:var(--accent-ink)}
+section.dark .stat b{color:inherit}
+.quotes{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:26px;margin-top:44px}
+blockquote{margin:0;padding:34px 30px;border-radius:var(--r);background:var(--bg);position:relative}
+section:not(.alt) blockquote{background:var(--alt)}
+blockquote::before{content:"“";font-family:Georgia,serif;font-size:72px;line-height:.6;color:var(--accent-ink);display:block;margin-bottom:6px}
+blockquote p{font-size:18px}
+blockquote footer{font-weight:700;font-size:15px}
+blockquote footer small{font-weight:400;opacity:.6;margin-left:6px}
+.faq{margin-top:36px;max-width:860px}
+.center .faq{margin-inline:auto;text-align:left}
+details{border-bottom:1px solid color-mix(in srgb,var(--ink) 18%,transparent);padding:22px 4px}
+summary{cursor:pointer;font-weight:700;font-size:19px;list-style:none;display:flex;justify-content:space-between;gap:20px}
+summary::after{content:"+";font-size:26px;line-height:1;color:var(--accent-ink)}
+details[open] summary::after{content:"−"}
+details p{margin:14px 0 0;opacity:.82}
+.gallery{columns:3 260px;column-gap:16px;margin-top:40px}
+.gallery img{width:100%;margin-bottom:16px;border-radius:var(--r);break-inside:avoid}
+.contact-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;margin-top:40px}
+.cbox{display:block;text-decoration:none;padding:28px;border-radius:var(--r);background:var(--alt);transition:transform .15s}
+section.alt .cbox{background:var(--bg)}
+a.cbox:hover{transform:translateY(-3px)}
+.cbox i{font-style:normal;font-size:26px;display:block;margin-bottom:12px}
+.cbox b{display:block;font-size:14px;opacity:.6;font-weight:500}
+.cbox span{font-weight:700;font-size:18px}
+.cta{text-align:center}
+.cta h2{font-size:clamp(32px,4.5vw,58px)}
+.cta .lead{margin:0 auto 34px}
+section.dark .btn.inv{background:var(--on-deep);color:var(--deep);border-color:var(--on-deep)}
+.empty{opacity:.5;font-size:15px}
+
+/* 아래쪽 */
+footer.foot{background:var(--foot);color:var(--on-foot);padding:80px 0 40px;font-size:15px}
+.foot .cols{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:40px}
+.foot h4{font-family:var(--head);font-size:24px;margin:0 0 14px}
+.foot h5{font-size:13px;letter-spacing:.14em;opacity:.6;margin:0 0 14px;font-weight:500}
+.foot p{opacity:.75}
+.foot ul{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.foot a{text-decoration:none;opacity:.8}
+.foot a:hover{opacity:1}
+.foot .copy{margin-top:60px;padding-top:24px;border-top:1px solid color-mix(in srgb,var(--on-foot) 18%,transparent);opacity:.55;font-size:13px}
+
+@media (max-width:860px){
+  .burger{display:block}
+  nav.menu{display:none;position:absolute;left:0;right:0;top:100%;background:var(--bg);flex-direction:column;padding:12px 20px 20px;border-bottom:1px solid color-mix(in srgb,var(--ink) 12%,transparent)}
+  #nav-t:checked~nav.menu{display:flex}
+  .top .btn{display:none}
+  .hero.split .wrap,.split2{grid-template-columns:1fr}
+  .split2.rev .media{order:0}
+  .row{grid-template-columns:1fr;gap:8px}
+  .foot .cols{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+{% if edit %}
+[data-e]{outline:1px dashed transparent;outline-offset:4px;cursor:text;border-radius:3px;transition:outline-color .15s}
+[data-e]:hover{outline-color:rgba(255,62,200,.7)}
+[data-e]:focus{outline:2px solid #ff3ec8;background:rgba(255,62,200,.06)}
+[data-e]:empty::before{content:"(비어 있음 · 눌러서 쓰기)";opacity:.4}
+.edit-s{position:relative}
+.tools{position:absolute;top:12px;right:12px;z-index:9;display:none;gap:4px;background:#111;padding:5px;border-radius:10px;box-shadow:0 8px 20px rgba(0,0,0,.3)}
+.edit-s:hover>.tools{display:flex}
+.tools button{background:#2a2a2a;color:#fff;border:0;border-radius:7px;padding:6px 9px;font:600 12px "Noto Sans KR",sans-serif;cursor:pointer}
+.tools button:hover{background:#ff3ec8}
+.tools .tag{color:#aaa;font:600 12px "Noto Sans KR",sans-serif;padding:6px 6px}
+{% endif %}
+</style>
+</head>
+<body data-style="{{ style }}">
+
+<header class="top"><div class="wrap">
+  <a class="logo" href="index.html">{% if logo %}<img src="{{ logo }}" alt="">{% endif %}<span{{ E('@name') }}>{{ site.name }}</span></a>
+  <input type="checkbox" id="nav-t"><label class="burger" for="nav-t" aria-label="메뉴">☰</label>
+  <nav class="menu">
+    {% for k, name, f in pages %}<a href="{{ f }}"{% if k == current %} class="on"{% endif %}>{{ name }}</a>{% endfor %}
+  </nav>
+  {% if contact.apply %}<a class="btn" href="{{ href(contact.apply) }}>신청하기</a>{% endif %}
+</div></header>
+
+{%- set h = page.hero %}
+{%- set himg = photo.get(h.image) if h.image and h.image != 'none' else '' %}
+{%- set layout = 'split' if style in ('playful', 'friendly', 'quirky', 'innovative') else 'full' %}
+{%- set next_target = target %}
+<section class="hero {{ layout }}{% if not himg %} noimg{% endif %}{% if edit %} edit-s{% endif %}">
+  {% if edit %}<div class="tools"><span class="tag">첫 화면</span><button data-act="img" data-s="hero">🖼 사진 바꾸기</button></div>{% endif %}
+  {% if layout == 'full' and himg %}<img class="bg" src="{{ himg }}" alt="">{% endif %}
+  <div class="wrap">
+    <div>
+      <span class="kicker"{{ E('hero.kicker') }}>{{ h.kicker }}</span>
+      <h1{{ E('hero.title') }}>{{ h.title|br }}</h1>
+      <p class="sub"{{ E('hero.sub') }}>{{ h.sub|br }}</p>
+      {% if h.button or edit %}<a class="btn" href="{{ href(next_target) }}><span{{ E('hero.button') }}>{{ h.button }}</span> →</a>{% endif %}
+    </div>
+    {% if layout == 'split' %}<div class="pic{% if not himg %} ph{% endif %}">{% if himg %}<img src="{{ himg }}" alt="">{% endif %}</div>{% endif %}
+  </div>
+</section>
+
+{% set ns = namespace(alt=true, flip=false) %}
+{% for s in page.sections %}
+{%- set P = 'sections.' ~ loop.index0 %}
+{%- set simg = photo.get(s.image) if s.image and s.image != 'none' else '' %}
+{%- set dark = s.kind in ('cta', 'stats') %}
+{%- if not dark %}{% set ns.alt = not ns.alt %}{% endif %}
+<section class="s{% if dark %} dark{% elif ns.alt %} alt{% endif %}{% if edit %} edit-s{% endif %}">
+  {% if edit %}<div class="tools"><span class="tag">{{ loop.index }}. {{ {'text':'글','split':'사진+글','cards':'카드','list':'목록','steps':'순서','stats':'숫자','quote':'후기','faq':'질문','gallery':'사진 모음','contact':'연락처','cta':'버튼'}[s.kind] }}</span>
+    <button data-act="up" data-s="{{ loop.index0 }}">↑</button><button data-act="down" data-s="{{ loop.index0 }}">↓</button>
+    {% if s.kind in ('split', 'text') %}<button data-act="img" data-s="{{ loop.index0 }}">🖼</button>{% endif %}
+    {% if s.kind in ('cards', 'list', 'steps', 'stats', 'quote', 'faq') %}<button data-act="add" data-s="{{ loop.index0 }}">＋ 항목</button>{% endif %}
+    <button data-act="del" data-s="{{ loop.index0 }}">🗑</button></div>{% endif %}
+  <div class="wrap">
+  {% if s.kind == 'split' or (s.kind == 'text' and simg) %}
+    {% set ns.flip = not ns.flip %}
+    <div class="split2{% if ns.flip %} rev{% endif %}">
+      <div class="media">{% if simg %}<img src="{{ simg }}" alt="">{% else %}<div style="aspect-ratio:4/5;border-radius:var(--r);background:linear-gradient(135deg,var(--accent),var(--deep))"></div>{% endif %}</div>
+      <div>
+        <span class="kicker"{{ E(P ~ '.kicker') }}>{{ s.kicker }}</span>
+        <h2{{ E(P ~ '.title') }}>{{ s.title|br }}</h2>
+        <div class="lead"{{ E(P ~ '.body') }}>{{ s.body|paras }}</div>
+        {% if s['items'] %}<ul class="points">{% for it in s['items'] %}<li{{ E(P ~ '.items.' ~ loop.index0 ~ '.title') }}>{{ it.title }}</li>{% endfor %}</ul>{% endif %}
+      </div>
+    </div>
+  {% elif s.kind == 'cta' %}
+    <div class="cta">
+      <h2{{ E(P ~ '.title') }}>{{ s.title|br }}</h2>
+      <div class="lead"{{ E(P ~ '.body') }}>{{ s.body|paras }}</div>
+      <a class="btn inv" href="{{ href(target) }}><span{{ E(P ~ '.button') }}>{{ s.button or '문의하기' }}</span> →</a>
+    </div>
+  {% else %}
+    <div class="{% if s.kind in ('text', 'faq', 'gallery', 'contact', 'stats', 'quote') %}center{% endif %}">
+      {% if s.kicker or edit %}<span class="kicker"{{ E(P ~ '.kicker') }}>{{ s.kicker }}</span>{% endif %}
+      <h2{{ E(P ~ '.title') }}>{{ s.title|br }}</h2>
+      {% if s.body or (edit and s.kind in ('text', 'gallery', 'contact')) %}<div class="lead"{{ E(P ~ '.body') }}>{{ s.body|paras }}</div>{% endif %}
+      {% set I = P ~ '.items.' %}
+      {% if s.kind == 'cards' %}
+        <div class="grid">{% for it in s['items'] %}<div class="card"><span class="n">{{ '%02d' % loop.index }}</span>
+          <h3{{ E(I ~ loop.index0 ~ '.title') }}>{{ it.title }}</h3><p{{ E(I ~ loop.index0 ~ '.desc') }}>{{ it.desc }}</p>
+          {% if it.meta or edit %}<small class="meta"{{ E(I ~ loop.index0 ~ '.meta') }}>{{ it.meta }}</small>{% endif %}</div>{% endfor %}</div>
+      {% elif s.kind == 'list' %}
+        <div class="rows">{% for it in s['items'] %}<div class="row">
+          <div><h3{{ E(I ~ loop.index0 ~ '.title') }}>{{ it.title }}</h3>{% if it.meta or edit %}<span class="meta"{{ E(I ~ loop.index0 ~ '.meta') }}>{{ it.meta }}</span>{% endif %}</div>
+          <p{{ E(I ~ loop.index0 ~ '.desc') }}>{{ it.desc }}</p>
+          <span class="price"{{ E(I ~ loop.index0 ~ '.price') }}>{{ it.price }}</span></div>{% endfor %}</div>
+      {% elif s.kind == 'steps' %}
+        <div class="steps">{% for it in s['items'] %}<div class="step"><h3{{ E(I ~ loop.index0 ~ '.title') }}>{{ it.title }}</h3><p{{ E(I ~ loop.index0 ~ '.desc') }}>{{ it.desc }}</p></div>{% endfor %}</div>
+      {% elif s.kind == 'stats' %}
+        <div class="stats">{% for it in s['items'] %}<div class="stat"><b{{ E(I ~ loop.index0 ~ '.title') }}>{{ it.title }}</b><span{{ E(I ~ loop.index0 ~ '.desc') }}>{{ it.desc }}</span></div>{% endfor %}</div>
+      {% elif s.kind == 'quote' %}
+        <div class="quotes" style="text-align:left">{% for it in s['items'] %}<blockquote><p{{ E(I ~ loop.index0 ~ '.desc') }}>{{ it.desc }}</p>
+          <footer><span{{ E(I ~ loop.index0 ~ '.title') }}>{{ it.title }}</span><small{{ E(I ~ loop.index0 ~ '.meta') }}>{{ it.meta }}</small></footer></blockquote>{% endfor %}</div>
+      {% elif s.kind == 'faq' %}
+        <div class="faq">{% for it in s['items'] %}<details{% if edit %} open{% endif %}><summary{{ E(I ~ loop.index0 ~ '.title') }}>{{ it.title }}</summary><p{{ E(I ~ loop.index0 ~ '.desc') }}>{{ it.desc }}</p></details>{% endfor %}</div>
+      {% elif s.kind == 'gallery' %}
+        {% if photos %}<div class="gallery">{% for u in photos %}<img src="{{ u }}" alt="" loading="lazy">{% endfor %}</div>
+        {% else %}<p class="empty">⑦ 자료 넣기에서 사진을 넣으면 여기에 모여요.</p>{% endif %}
+      {% elif s.kind == 'contact' %}
+        {% if contact_btns %}<div class="contact-g" style="text-align:left">{% for b in contact_btns %}
+          {% if b.href %}<a class="cbox" href="{{ href(b.href) }}>{% else %}<div class="cbox">{% endif %}<i>{{ b.icon }}</i><b>{{ b.label }}</b><span>{{ b.value }}</span>{% if b.href %}</a>{% else %}</div>{% endif %}
+        {% endfor %}</div>{% else %}<p class="empty">⑦ 자료 넣기에서 전화 · 이메일 · 주소를 넣으면 여기에 버튼으로 생겨요.</p>{% endif %}
+      {% endif %}
+    </div>
+  {% endif %}
+  </div>
+</section>
+{% endfor %}
+
+<footer class="foot"><div class="wrap">
+  <div class="cols">
+    <div><h4>{{ site.name }}</h4><p{{ E('@footer') }}>{{ site.footer|br }}</p></div>
+    <div><h5>메뉴</h5><ul>{% for k, name, f in pages %}<li><a href="{{ f }}">{{ name }}</a></li>{% endfor %}</ul></div>
+    <div><h5>연락처</h5><ul>
+      {% for b in contact_btns %}<li>{% if b.href %}<a href="{{ href(b.href) }}>{{ b.icon }} {{ b.value }}</a>{% else %}{{ b.icon }} {{ b.value }}{% endif %}</li>{% endfor %}
+      {% if contact.instagram %}<li><a href="{{ href(contact.instagram) }}>📷 인스타그램</a></li>{% endif %}
+      {% if contact.youtube %}<li><a href="{{ href(contact.youtube) }}>▶️ 유튜브</a></li>{% endif %}
+      {% if contact.blog %}<li><a href="{{ href(contact.blog) }}>📝 블로그</a></li>{% endif %}
+    </ul></div>
+  </div>
+  <div class="copy">© {{ site.name }}. All rights reserved.</div>
+</div></footer>
+
+{% if edit %}
+<script>
+// 미리보기에서 글자를 눌러 바로 고치기 → 바깥(제작 화면)으로 알려서 저장
+(() => {
+  const send = (m) => parent.postMessage(Object.assign({ fromSite: 1, page: {{ page_idx }} }, m), "*");
+  document.querySelectorAll("[data-e]").forEach((el) => {
+    el.contentEditable = "true"; el.spellcheck = false;
+    el.addEventListener("input", () => send({ type: "edit", path: el.dataset.e, value: el.innerText.replace(/\n{3,}/g, "\n\n").replace(/\n$/, "") }));
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter" && !el.matches(".lead")) { if (!e.shiftKey && !el.matches("h1,h2")) { e.preventDefault(); el.blur(); } } });
+    el.addEventListener("paste", (e) => { e.preventDefault(); document.execCommand("insertText", false, e.clipboardData.getData("text/plain")); });
+  });
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-act]");
+    if (t) { e.preventDefault(); send({ type: "sec", act: t.dataset.act, s: t.dataset.s }); return; }
+    const a = e.target.closest("a");
+    if (!a) return;
+    const h = a.getAttribute("href") || "";
+    // 메뉴 · 페이지 이동은 그대로, 바깥 링크 · 버튼은 고칠 때 열리지 않게
+    e.preventDefault();
+    if (!e.target.closest("[data-e]") && /^[a-z]+\.html$/.test(h)) location.href = h + "?edit=1";
+  });
+  document.querySelectorAll("summary[data-e]").forEach((s) => s.addEventListener("click", (e) => e.preventDefault()));
+  send({ type: "loaded", key: "{{ current }}", y: 0 });
+})();
+</script>
+{% endif %}
+</body>
+</html>

@@ -1,0 +1,7 @@
+__pycache__/
+작업파일/
+설정.json
+license.json
+dist/
+build/
+*.spec
