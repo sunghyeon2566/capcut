@@ -169,3 +169,7 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--pink); bord
 .publish .row label { flex: 1; min-width: 240px; }
 .pub-url { margin-top: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 20px; font-weight: 900; }
 .pub-url a { color: #8fd3ff; word-break: break-all; }
+.link-sum { justify-content: space-between; }
+.link-sum ul { margin: 8px 0 0; padding-left: 18px; line-height: 1.7; }
+.link-sum li span { color: #8fd3ff; word-break: break-all; margin-left: 6px; }
+#ml-fields label { display: block; margin-top: 10px; }

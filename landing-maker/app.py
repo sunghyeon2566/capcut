@@ -163,6 +163,9 @@ def publish_web():
     if not token:
         return jsonify(ok=False, error="먼저 웹 링크 설정(Netlify 열쇠)을 해 주세요.", need_token=True), 400
     meta = json.loads(meta_file.read_text(encoding="utf-8"))
+    if isinstance(body.get("links"), dict):  # [링크 고치기]로 바꾼 링크는 이미지를 다시 안 만들어도 반영
+        meta["links"] = {k: str(v).strip() for k, v in body["links"].items() if k in LINK_SLOTS and str(v).strip()}
+        meta_file.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     try:
         site_id, url = publish.ensure_site(token, meta.get("site_id"), body.get("slug") or "")
         meta.update(site_id=site_id, url=url)

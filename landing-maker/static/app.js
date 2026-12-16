@@ -311,7 +311,7 @@ async function doPublish() {
   loading("웹 링크를 만드는 중이에요… (30초 안팎)");
   try {
     const r = await fetch("/api/publish", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ job: state.job, slug: $("#f-slug").value }) });
+      body: JSON.stringify({ job: state.job, slug: $("#f-slug").value, links: collectLinks() }) });
     const j = await r.json();
     if (j.need_token) { $("#m-netlify").hidden = false; return; }
     if (!j.ok) throw new Error(j.error);
@@ -331,11 +331,28 @@ $("#btn-netlify").onclick = async () => {
 /* ---------- 받기 화면: 들어간 링크 한눈에 ---------- */
 function showLinkSum() {
   const links = collectLinks();
-  const names = Object.entries(C.linkSlots).filter(([k]) => links[k]).map(([, l]) => l.replace(" 링크", ""));
-  $("#link-sum").innerHTML = names.length
-    ? `🔗 버튼으로 들어갈 링크: <b>${names.map(esc).join(" · ")}</b> <button class="ghost" data-goto="2">링크 고치기</button>`
-    : `🔗 아직 넣은 링크가 없어요. 신청 · 카톡 링크를 넣으면 웹페이지에 누르는 버튼이 생겨요. <button class="ghost" data-goto="2">링크 넣기</button>`;
+  const rows = Object.entries(C.linkSlots).filter(([k]) => links[k])
+    .map(([k, l]) => `<li><b>${esc(l.replace(" 링크", ""))}</b> <span>${esc(links[k])}</span></li>`).join("");
+  $("#link-sum").innerHTML = rows
+    ? `<div>🔗 웹페이지 버튼으로 들어갈 링크<ul>${rows}</ul></div><button class="ghost" id="btn-links">✏️ 링크 고치기</button>`
+    : `<div>🔗 아직 넣은 링크가 없어요. 신청 · 카톡 링크를 넣으면 웹페이지에 누르는 버튼이 생겨요.</div><button class="ghost" id="btn-links">＋ 링크 넣기</button>`;
+  $("#btn-links").onclick = openLinks;
 }
+function openLinks() {
+  const box = $("#ml-fields"); box.innerHTML = "";
+  Object.entries(C.linkSlots).forEach(([key, label]) => {
+    const cur = $(`[data-link="${key}"]`).value;
+    box.insertAdjacentHTML("beforeend", `<label>${esc(label)}<input data-mlink="${key}" placeholder="https://" value="${esc(cur)}"></label>`);
+  });
+  $("#m-links").hidden = false;
+}
+$("#btn-links-save").onclick = () => {
+  $$("[data-mlink]").forEach((i) => { $(`[data-link="${i.dataset.mlink}"]`).value = i.value.trim(); });
+  $("#m-links").hidden = true;
+  showLinkSum();
+  const done = $("#btn-publish") ? " 이미 웹 링크를 만들었다면 [🌐 웹 링크 만들기]를 한 번 더 누르세요. 같은 주소에 바로 반영돼요." : "";
+  alertBox("링크를 바꿨어요." + done);
+};
 
 /* ---------- 공통 ---------- */
 function loading(msg) { $("#loading").hidden = !msg; if (msg) $("#loading-msg").textContent = msg; }
