@@ -483,14 +483,16 @@ $("#btn-publish").onclick = async () => {
   loading("웹 링크를 만들고 있어요… (10~40초)");
   const j = await post("/api/publish", { job: state.job, slug: state.slug });
   loading(null);
-  if (!j.ok) { if (j.need_token) { $("#m-netlify").hidden = false; return; } return alertBox(j.error || "웹 링크를 만들지 못했어요."); }
+  if (!j.ok) { if (j.need_token) { pubAfterSave = true; $("#m-netlify").hidden = false; return; } return alertBox(j.error || "웹 링크를 만들지 못했어요."); }
   state.url = j.url; showUrl(); refreshJobs();
 };
+let pubAfterSave = false;
 $("#btn-netlify").onclick = async () => {
   const j = await post("/api/netlify", { token: $("#f-netlify").value });
   if (!j.ok) return alertBox(j.error);
   $("#f-netlify").value = ""; $("#m-netlify").hidden = true;
-  $("#btn-publish").click();
+  refreshKey();
+  if (pubAfterSave) { pubAfterSave = false; $("#btn-publish").click(); }
 };
 
 /* ---------- 저장 · 하던 작업 이어서 하기 ---------- */
@@ -569,6 +571,8 @@ async function refreshKey() {
   try {
     const j = await (await fetch("/api/config")).json();
     $("#key-state").textContent = j.hasKey ? "✅" : "";
+  $("#net-state").textContent = j.hasNetlify ? "✅" : "";
+  $("#net-state2").textContent = j.hasNetlify ? "✅ 열쇠 저장됨" : "";
     $("#usage").textContent = j.totalUsd ? `💰 지금까지 AI 사용 비용: 약 ${j.totalKrw.toLocaleString()}원 ($${j.totalUsd})` : "";
   } catch (e) {}
 }

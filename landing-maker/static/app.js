@@ -324,7 +324,7 @@ async function doPublish() {
     const r = await fetch("/api/publish", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ job: state.job, slug: $("#f-slug").value, links: collectLinks() }) });
     const j = await r.json();
-    if (j.need_token) { $("#m-netlify").hidden = false; return; }
+    if (j.need_token) { pubAfterSave = true; $("#m-netlify").hidden = false; return; }
     if (!j.ok) throw new Error(j.error);
     $("#pub-out").innerHTML = `<div class="pub-url"><a href="${esc(j.url)}" target="_blank" rel="noopener">${esc(j.url)}</a>
       <button class="ghost" id="btn-copy-url">📋 링크 복사</button></div>${publicNote(j.url)}`;
@@ -332,12 +332,14 @@ async function doPublish() {
     $("#btn-copy-url").onclick = (e) => { navigator.clipboard.writeText(j.url); e.target.textContent = "✅ 복사했어요"; };
   } catch (e) { $("#pub-out").innerHTML = `<p class="err">${esc(e.message)}</p>`; } finally { loading(false); }
 }
+let pubAfterSave = false;
 $("#btn-netlify").onclick = async () => {
   const r = await fetch("/api/netlify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: $("#f-netlify").value }) });
   const j = await r.json();
   if (!j.ok) return alertBox(j.error);
   $("#f-netlify").value = ""; $("#m-netlify").hidden = true;
-  if ($("#btn-publish")) doPublish();
+  refreshKey();
+  if (pubAfterSave) { pubAfterSave = false; doPublish(); }
 };
 
 /* ---------- 받기 화면: 들어간 링크 한눈에 ---------- */
@@ -378,6 +380,8 @@ function alertBox(msg) {
 async function refreshKey() {
   const j = await (await fetch("/api/config")).json();
   $("#key-state").textContent = j.hasKey ? "✅" : "";
+  $("#net-state").textContent = j.hasNetlify ? "✅" : "";
+  $("#net-state2").textContent = j.hasNetlify ? "✅ 열쇠 저장됨" : "";
   $("#usage").textContent = j.totalUsd ? `💰 지금까지 AI 사용 비용: 약 ${j.totalKrw.toLocaleString()}원 ($${j.totalUsd})` : "";
 }
 

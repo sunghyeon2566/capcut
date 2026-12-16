@@ -277,3 +277,18 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--pink); bord
 .pub-note { margin-top: 14px; padding: 12px 16px; border-radius: 12px; background: rgba(255,196,0,.08); border: 1px solid rgba(255,196,0,.35); color: #ffe7a3; font-size: 14px; line-height: 1.7; }
 .pub-note ol { margin: 6px 0 0; padding-left: 20px; }
 .pub-note a { color: #8fd3ff; }
+
+/* 웹 링크 설정 창 */
+.net-step { display: flex; gap: 14px; padding: 16px 0; border-top: 1px solid var(--line); }
+.net-step .n { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(135deg, var(--pink), var(--purple)); color: #fff; font-size: 16px; }
+.net-step.warn .n { background: #f5a524; color: #111; }
+.net-step h4 { margin: 4px 0 8px; font-size: 17px; }
+.net-step p, .net-step li { color: #ddd; font-size: 14px; line-height: 1.75; }
+.net-step p { margin: 0 0 8px; }
+.net-step ul, .net-step ol { margin: 0 0 8px; padding-left: 20px; }
+.net-step a.go { display: inline-block; color: #8fd3ff; font-weight: 800; }
+.net-step details { margin-top: 6px; background: rgba(255,255,255,.04); border-radius: 10px; padding: 10px 14px; }
+.net-step summary { cursor: pointer; font-weight: 800; }
+.net-in { display: flex; gap: 8px; margin: 8px 0; }
+.net-in input { flex: 1; }
+#net-state, #net-state2 { color: #2ee07f; font-size: 14px; }
