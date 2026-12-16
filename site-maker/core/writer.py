@@ -115,13 +115,15 @@ def write_with_claude(api_key, answers, pages, photos):
     slots = [s for s, _, _ in photos]
     content.append({"type": "text", "text": _brief(answers, pages) + f"\n\n받은 사진 칸: {', '.join(slots) or '없음'}"})
     client = anthropic.Anthropic(api_key=api_key)
-    response = client.beta.messages.create(
+    # 여러 페이지를 한 번에 쓰느라 답이 길어서, 조금씩 받아 오는 방식(스트리밍)으로 요청합니다.
+    with client.beta.messages.stream(
         model=MODEL, max_tokens=32000,
         betas=["server-side-fallback-2026-07-01"], fallbacks="default",
         system=SYSTEM,
         output_config={"effort": "medium", "format": {"type": "json_schema", "schema": _schema(pages, slots)}},
         messages=[{"role": "user", "content": content}],
-    )
+    ) as stream:
+        response = stream.get_final_message()
     if response.stop_reason == "refusal":
         raise RuntimeError("AI가 이 자료로는 문구를 쓰지 않았어요. 자료 내용을 확인해 주세요.")
     if response.stop_reason == "max_tokens":
