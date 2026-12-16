@@ -20,22 +20,27 @@ function buildHome() {
     b.onclick = () => openMaker(key);
     cats.appendChild(b);
   });
-  // 떠 있는 카드: 예시 랜딩 이미지를 무작위로 골라 배치
+  // 떠 있는 카드: static/samples 사진 중 무작위로 골라 배치 (파일 이름: 종류__번호.jpg)
   const spots = [
     { l: "3%", t: "10%", r: -8 }, { l: "2%", t: "60%", r: 6 }, { l: "-7%", t: "35%", r: -3, blur: 1 },
     { l: "82%", t: "9%", r: 7 }, { l: "83%", t: "58%", r: -6 }, { l: "93%", t: "33%", r: 4, blur: 1 },
   ];
-  const pool = [...window.SAMPLES].sort(() => Math.random() - 0.5);
+  // 무작위로 섞되, 서로 다른 종류가 먼저 나오게 (같은 종류가 한 화면에 겹치지 않도록)
+  const shuffled = [...window.SAMPLES].sort(() => Math.random() - 0.5);
+  const seen = new Set();
+  const first = shuffled.filter((n) => { const k = n.split("__")[0]; return seen.has(k) ? false : seen.add(k); });
+  const pool = [...first, ...shuffled.filter((n) => !first.includes(n))];
   const floats = $("#floats");
   spots.forEach((sp, i) => {
     const name = pool[i % Math.max(pool.length, 1)];
     if (!name) return;
-    const key = name.split("_")[0];
-    const label = (C.categories[key] || {}).name || "";
+    const key = name.split("__")[0];
+    // 글자가 들어간 완성 카드(-card)는 이름표를 따로 달지 않아요
+    const label = name.includes("-card") ? "" : (C.categories[key] || {}).name || "";
     const d = document.createElement("div");
     d.className = "float" + (sp.blur ? " blur" : "");
     d.style.cssText = `left:${sp.l};top:${sp.t};transform:rotate(${sp.r}deg)`;
-    d.innerHTML = `<img src="/static/samples/${name}" alt=""><span>${esc(label)}</span>`;
+    d.innerHTML = `<img src="/static/samples/${name}" alt="">${label ? `<span>${esc(label)}</span>` : ""}`;
     floats.appendChild(d);
   });
 }

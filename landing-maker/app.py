@@ -65,7 +65,7 @@ def job_images(job):
 def home():
     catalog = {"categories": CATEGORIES, "themes": THEMES, "fonts": FONTS,
                "imageSlots": IMAGE_SLOTS, "linkSlots": LINK_SLOTS}
-    samples = sorted(p.name for p in (RES_DIR / "static" / "samples").glob("*.png"))
+    samples = sorted(p.name for p in (RES_DIR / "static" / "samples").glob("*.jpg"))
     return render_template("index.html", catalog=catalog, samples=samples)
 
 
