@@ -199,6 +199,7 @@ async function write(mode) {
     if (!j.ok) throw new Error(j.error);
     state.job = j.job; state.page = j.page; state.files = {};
     showCost(mode === "ai" ? j.cost : null);
+    $("#sample-note").hidden = mode === "ai";
     if (!$("#f-name").value) $("#f-name").value = info.subject.replace(/\s+/g, "_").slice(0, 30);
     go(3);
   } catch (e) { alertBox(e.message); } finally { loading(false); }
@@ -346,27 +347,38 @@ document.addEventListener("paste", (e) => {
   if (files.length) { e.preventDefault(); addQuick(files.map((b) => new File([b], "붙여넣기." + (b.type.split("/")[1] || "png"), { type: b.type }))); }
 });
 Object.entries(C.themes).forEach(([k, t]) => $("#q-theme").add(new Option(t.name, k)));
-$("#q-go").onclick = async () => {
+async function runQuick(mode) {
   if (!quickFiles.length) return alertBox("사진을 한 장 이상 넣어 주세요.");
   const fd = new FormData();
   quickFiles.forEach((f) => fd.append("photos", f));
   fd.append("memo", $("#q-memo").value);
-  loading("AI가 사진을 보고 랜딩 종류와 문구를 정하고 있어요… (1~2분)");
+  fd.append("category", $("#q-cat").value);
+  fd.append("mode", mode);
+  loading(mode === "ai" ? "AI가 사진을 보고 랜딩 종류와 문구를 정하고 있어요… (1~2분)" : "내 사진으로 미리보기를 만드는 중…");
   try {
     const r = await fetch("/api/quick", { method: "POST", body: fd });
     const j = await r.json();
     if (!j.ok) throw new Error(j.error);
+    const memo = $("#q-memo").value;
     $("#m-quick").hidden = true;
     openMaker(j.page.category);
     state.theme = $("#q-theme").value; buildThemes();
     state.job = j.job; state.page = j.page;
     $("#f-subject").value = j.page.subject; $("#f-tagline").value = j.page.tagline;
+    if (mode !== "ai") $("#f-detail").value = memo;  // 나중에 AI로 채울 때 메모도 함께 읽어요
     $("#f-name").value = j.page.subject.replace(/\s+/g, "_").slice(0, 30);
     quickFiles.length = 0; addQuick([]); $("#q-memo").value = "";
     go(3);
     showCost(j.cost);
+    $("#sample-note").hidden = mode === "ai";
   } catch (e) { alertBox(e.message); } finally { loading(false); }
-};
+}
+$("#q-go").onclick = () => runQuick("ai");
+$("#q-preview").onclick = () => runQuick("sample");
+$("#btn-ai-fill").onclick = () => write("ai");
+Object.entries(C.categories).forEach(([k, c]) => {
+  const o = document.createElement("option"); o.value = k; o.textContent = `${c.icon} ${c.name}`; $("#q-cat").appendChild(o);
+});
 
 document.addEventListener("click", (e) => {
   const open = e.target.closest("[data-open]");

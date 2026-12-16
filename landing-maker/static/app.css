@@ -154,3 +154,6 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--pink); bord
   border-radius: 12px; background: rgba(255,255,255,.06); border: 1px dashed rgba(255,255,255,.25); user-select: all; }
 .lic-err { color: #ff7a8a; min-height: 1.2em; font-size: 14px; }
 .topbar .who { align-self: center; font-size: 13px; color: #9fe3b0; margin-right: 4px; }
+.sample-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sample-note[hidden] { display: none; }
+.sample-note .primary { padding: 8px 14px; }

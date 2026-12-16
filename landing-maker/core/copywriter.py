@@ -174,12 +174,16 @@ tagline 은 한 줄 소개입니다. 사진만으로 알 수 없는 가격 · �
 proof 섹션은 숫자 없이 "이런 점을 확인해 보세요" 같은 근거로 채우세요."""
 
 
-def write_quick(api_key, images, memo):
+def write_quick(api_key, images, memo, category=None):
+    """category 를 주면 그 종류로, 안 주면 AI가 사진을 보고 종류를 고릅니다."""
     orders = "\n".join(f"- {k} ({c['name']}): {', '.join(c['sections'])}" for k, c in CATEGORIES.items())
     content = _image_blocks(images)
     content.append({"type": "text", "text": f"랜딩 종류와 섹션 순서:\n{orders}\n\n메모: {memo or '없음'}\n"
-                                            f"받은 사진 칸: {', '.join(s for s, _, _ in images)}"})
+                                            f"받은 사진 칸: {', '.join(s for s, _, _ in images)}"
+                                            + (f"\n랜딩 종류는 반드시 {category} 로 정하세요." if category else "")})
     page, usd = _ask(api_key, content, QUICK_SCHEMA, QUICK_SYSTEM)
+    if category:
+        page["category"] = category
     order = CATEGORIES[page["category"]]["sections"]
     page["sections"] = [s for s in page["sections"] if s["type"] in order]
     return page, usd

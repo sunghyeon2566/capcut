@@ -200,8 +200,12 @@ QUICK_SLOTS = ["main", "product", "place", "review"]
 @app.post("/api/quick")
 def quick():
     """사진 한 장(최대 4장)으로 랜딩 종류 · 문구까지 자동 완성"""
+    sample = request.form.get("mode") == "sample"  # 무료 미리보기 (예시 문구, AI 안 씀)
+    category = request.form.get("category") or None
+    if category and category not in CATEGORIES:
+        abort(400)
     key = load_config().get("api_key")
-    if not key:
+    if not key and not sample:
         return jsonify(ok=False, error="먼저 오른쪽 위 🔑 내 API 키를 넣어 주세요."), 400
     files = [f for f in request.files.getlist("photos") if f.mimetype in IMG_TYPES][:4]
     if not files:
@@ -215,8 +219,15 @@ def quick():
         ext = {"image/png": ".png", "image/webp": ".webp"}.get(f.mimetype, ".jpg")
         (folder / f"{slot}{ext}").write_bytes(data)
         images.append((slot, f.mimetype, data))
+    memo = (request.form.get("memo") or "").strip()
+    if sample:
+        cat = category or "product"
+        subject = re.split(r"[,·/]", memo)[0].strip() if memo else ""
+        page = write_sample(cat, {"subject": subject}, {s for s, _, _ in images})
+        page.update(category=cat, subject=subject or CATEGORIES[cat]["name"], tagline="")
+        return jsonify(ok=True, job=job, page=page, cost=None, sample=True)
     try:
-        page, usd = write_quick(key, images, (request.form.get("memo") or "").strip())
+        page, usd = write_quick(key, images, memo, category)
     except Exception as e:
         return jsonify(ok=False, error=friendly(e)), 500
     return jsonify(ok=True, job=job, page=page, cost=add_cost(usd))
