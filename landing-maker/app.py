@@ -313,6 +313,92 @@ def export():
     return jsonify(ok=True, files=files, zip=zipname, folder=str(job_dir(job) / "out"))
 
 
+# ── 하던 작업: 작업 폴더마다 작업.json 에 화면 상태를 저장해 두고, 최근 10개를 다시 연다 ──
+RECENT = 10
+
+
+def job_state_file(job):
+    return job_dir(job) / "작업.json"
+
+
+@app.post("/api/job/save")
+def job_save():
+    body = request.json or {}
+    job = body.get("job")
+    if not job or not job_dir(job).exists():
+        return jsonify(ok=False), 400
+    keep = {k: body.get(k) for k in ("category", "theme", "font", "page", "info", "links", "name", "slug")}
+    if keep["category"] not in CATEGORIES:
+        return jsonify(ok=False), 400
+    keep["updated"] = time.time()
+    job_state_file(job).write_text(json.dumps(keep, ensure_ascii=False), encoding="utf-8")
+    return jsonify(ok=True)
+
+
+def job_card(folder):
+    st = json.loads((folder / "작업.json").read_text(encoding="utf-8"))
+    job, out = folder.name, folder / "out"
+    meta = {}
+    if (out / "_meta.json").exists():
+        try:
+            meta = json.loads((out / "_meta.json").read_text(encoding="utf-8"))
+        except ValueError:
+            pass
+    thumb = ""
+    if meta.get("thumb") and (out / meta["thumb"]).exists():
+        thumb = f"/jobs/{job}/{meta['thumb']}"
+    else:
+        photos = sorted((folder / "사진").glob("*"), key=lambda f: (f.stem != "main", f.stem)) if (folder / "사진").exists() else []
+        if photos:
+            thumb = f"/jobs/{job}/photo/{photos[0].name}"
+    info, page = st.get("info") or {}, st.get("page") or {}
+    cat = CATEGORIES.get(st["category"], {})
+    return {"job": job, "title": page.get("page_title") or info.get("subject") or cat.get("name", ""),
+            "icon": cat.get("icon", ""), "category": f"{cat.get('icon', '')} {cat.get('name', '')}", "updated": st.get("updated", 0),
+            "thumb": thumb, "url": meta.get("url", ""), "exported": bool(meta.get("sheets"))}
+
+
+@app.get("/api/jobs")
+def jobs_list():
+    cards = []
+    if JOBS.exists():
+        for f in JOBS.iterdir():
+            if (f / "작업.json").exists():
+                try:
+                    cards.append(job_card(f))
+                except (ValueError, KeyError, OSError):
+                    pass
+    cards.sort(key=lambda c: c["updated"], reverse=True)
+    return jsonify(jobs=cards[:RECENT])
+
+
+@app.get("/api/job/<job>")
+def job_load(job):
+    f = job_state_file(job)
+    if not f.exists():
+        return jsonify(ok=False, error="작업을 찾지 못했어요."), 404
+    st = json.loads(f.read_text(encoding="utf-8"))
+    folder = job_dir(job) / "사진"
+    st["photos"] = {p.stem: f"/jobs/{job}/photo/{p.name}" for p in folder.glob("*")} if folder.exists() else {}
+    meta_file = job_dir(job) / "out" / "_meta.json"
+    st["url"] = json.loads(meta_file.read_text(encoding="utf-8")).get("url", "") if meta_file.exists() else ""
+    return jsonify(ok=True, job=job, **st)
+
+
+@app.post("/api/job/<job>/delete")
+def job_delete(job):
+    import shutil
+    folder = job_dir(job)  # 12자리 작업 번호만 통과 (다른 폴더는 지울 수 없음)
+    if folder.exists() and folder.parent == JOBS:
+        shutil.rmtree(folder)
+    return jsonify(ok=True)
+
+
+@app.get("/jobs/<job>/photo/<name>")
+def job_photo(job, name):
+    return send_from_directory(job_dir(job) / "사진", name)
+
+
 @app.get("/jobs/<job>/<path:name>")
 def download(job, name):
     return send_from_directory(job_dir(job) / "out", name, as_attachment=request.args.get("dl") == "1")

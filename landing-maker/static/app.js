@@ -55,7 +55,7 @@ function clearForm() {
 function openMaker(key) {
   if (!LIC.ok) { $("#lock").hidden = false; return; }  // 인증 전에는 만들기 화면을 열지 않아요
   state.category = key;
-  state.job = null; state.page = null; state.files = {};
+  state.job = null; state.page = null; state.files = {}; state.pendingSlug = "";
   clearForm();
   const c = C.categories[key];
   $("#cat-title").textContent = `${c.icon} ${c.name} 랜딩 만들기`;
@@ -66,11 +66,11 @@ function openMaker(key) {
   $("#f-tagline").placeholder = c.examples.tagline;
   $("#home").hidden = true; $("#maker").hidden = false;
   buildThemes(); buildSlots(); buildLinks();
-  $("#resume").hidden = false;
   go(1);
 }
 
 function showHome(push = true) {
+  refreshJobs();
   $("#maker").hidden = true; $("#home").hidden = false; window.scrollTo(0, 0);
   if (push) history.pushState({ view: "home" }, "");
 }
@@ -268,6 +268,7 @@ function move(i, dir) {
 let timer;
 function schedulePreview() { clearTimeout(timer); timer = setTimeout(refreshPreview, 500); }
 async function refreshPreview() {
+  saveJob();
   const r = await fetch("/api/preview", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ job: state.job, page: state.page, category: state.category, theme: state.theme, font: state.font, info: collectInfo() }) });
   const frame = $("#pv");
@@ -303,6 +304,8 @@ async function doExport() {
         <div id="pub-out"></div>
         <p class="hint">고친 뒤 다시 [🖼️ 만들기 시작] → [🌐 웹 링크 만들기]를 누르면 <b>같은 주소</b>가 새 내용으로 바뀌어요.</p></div>`);
     $("#btn-publish").onclick = doPublish;
+    if (state.pendingSlug) $("#f-slug").value = state.pendingSlug;
+    saveJob();
     $("#btn-folder").onclick = () => fetch("/api/open-folder", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ job: state.job }) });
   } catch (e) { $("#result").innerHTML = `<p class="err">${esc(e.message)}</p>`; } finally { loading(false); }
 }
@@ -317,6 +320,7 @@ async function doPublish() {
     if (!j.ok) throw new Error(j.error);
     $("#pub-out").innerHTML = `<div class="pub-url"><a href="${esc(j.url)}" target="_blank" rel="noopener">${esc(j.url)}</a>
       <button class="ghost" id="btn-copy-url">📋 링크 복사</button></div>`;
+    saveJob();
     $("#btn-copy-url").onclick = (e) => { navigator.clipboard.writeText(j.url); e.target.textContent = "✅ 복사했어요"; };
   } catch (e) { $("#pub-out").innerHTML = `<p class="err">${esc(e.message)}</p>`; } finally { loading(false); }
 }
@@ -349,7 +353,7 @@ function openLinks() {
 $("#btn-links-save").onclick = () => {
   $$("[data-mlink]").forEach((i) => { $(`[data-link="${i.dataset.mlink}"]`).value = i.value.trim(); });
   $("#m-links").hidden = true;
-  showLinkSum();
+  showLinkSum(); saveJob();
   const done = $("#btn-publish") ? " 이미 웹 링크를 만들었다면 [🌐 웹 링크 만들기]를 한 번 더 누르세요. 같은 주소에 바로 반영돼요." : "";
   alertBox("링크를 바꿨어요." + done);
 };
@@ -450,7 +454,65 @@ document.addEventListener("click", (e) => {
 });
 $("#go-home").onclick = () => showHome();
 $("#go-back").onclick = () => history.back();
-$("#resume").onclick = () => go(state.page ? 3 : 1);
+/* ---------- 하던 작업 이어서 하기 (작업마다 자동 저장 · 최근 10개) ---------- */
+let saveTimer = null;
+function saveJob() {
+  if (!state.job || !state.category || !state.page) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => fetch("/api/job/save", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ job: state.job, category: state.category, theme: state.theme, font: state.font, page: state.page,
+      info: collectInfo(), links: collectLinks(), name: $("#f-name").value, slug: ($("#f-slug") || {}).value || "" }) })
+    .then(refreshJobs).catch(() => {}), 600);
+}
+async function refreshJobs() {
+  try {
+    const j = await (await fetch("/api/jobs")).json();
+    const list = j.jobs || [];
+    $("#resume").hidden = !list.length;
+    $("#resume-n").textContent = list.length ? `(${list.length})` : "";
+    const when = (t) => new Date(t * 1000).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    $("#jobs").innerHTML = list.map((x) => `<div class="job" data-job="${x.job}" role="button" tabindex="0">
+        ${x.thumb ? `<img class="jt" src="${esc(x.thumb)}?t=${Math.round(x.updated)}" alt="">` : `<div class="jt ph">${esc(x.icon)}</div>`}
+        <div class="jb"><b>${esc(x.title)}</b><small>${esc(x.category)} · ${when(x.updated)}${x.exported ? " · 이미지 완성" : ""}</small>
+        ${x.url ? `<small class="u">🌐 ${esc(x.url.replace("https://", ""))}</small>` : ""}</div>
+        <button class="del" type="button" data-del="${x.job}">🗑 지우기</button></div>`).join("")
+      || `<p class="hint">아직 저장된 작업이 없어요. 문구를 한 번 만들면 여기에 저장돼요.</p>`;
+  } catch (e) {}
+}
+$("#resume").onclick = () => { refreshJobs(); $("#m-jobs").hidden = false; };
+$("#jobs").onclick = async (e) => {
+  const del = e.target.closest("[data-del]");
+  if (del) {
+    e.stopPropagation();
+    if (!confirm("이 작업을 지울까요? 만든 이미지 파일도 함께 지워져요. (웹 링크 주소는 Netlify 에 그대로 남아요)")) return;
+    await fetch(`/api/job/${del.dataset.del}/delete`, { method: "POST" });
+    if (state.job === del.dataset.del) state.job = null;
+    return refreshJobs();
+  }
+  const card = e.target.closest("[data-job]");
+  if (card) resumeJob(card.dataset.job);
+};
+async function resumeJob(job) {
+  const j = await (await fetch(`/api/job/${job}`)).json();
+  if (!j.ok) return alertBox(j.error);
+  $("#m-jobs").hidden = true;
+  openMaker(j.category);
+  state.job = job; state.page = j.page; state.theme = j.theme || "pop"; state.font = j.font || "bold";
+  buildThemes();
+  Object.entries(j.info || {}).forEach(([k, v]) => { const el = $("#f-" + k); if (el) el.value = v || ""; });
+  Object.entries(j.links || {}).forEach(([k, v]) => { const el = $(`[data-link="${k}"]`); if (el) el.value = v || ""; });
+  $("#f-name").value = j.name || "";
+  // 저장된 사진은 칸에 보여 주기만 (새 사진을 넣으면 바뀌어요)
+  Object.entries(j.photos || {}).forEach(([slot, url]) => {
+    const el = $(`.slot[data-slot="${slot}"]`); if (!el) return;
+    const img = document.createElement("img"); img.src = url; el.appendChild(img); el.classList.add("saved");
+    $(".how", el).textContent = "저장된 사진 · 바꾸려면 새 사진 넣기";
+  });
+  go(3);
+  if (j.url) alertBox(`이 작업은 웹 링크가 있어요.\n${j.url}\n\n고친 뒤 ④ 받기에서 [만들기 시작] → [웹 링크 만들기]를 누르면 같은 주소로 바뀌어요.`);
+  state.pendingSlug = j.slug || "";
+}
+refreshJobs();
 $("#go-new").onclick = () => {
   const m = document.createElement("div");
   m.className = "modal";
@@ -460,7 +522,7 @@ $("#go-new").onclick = () => {
   m.querySelector(".primary").onclick = () => {
     m.remove();
     state.category = null; state.job = null; state.page = null; state.files = {};
-    clearForm(); $("#resume").hidden = true; showHome();
+    clearForm(); state.pendingSlug = ""; showHome(); refreshJobs();
   };
   document.body.appendChild(m);
 };
@@ -488,7 +550,7 @@ async function checkLicense() {
   $("#lock").hidden = !!LIC.ok;
   $("#lic-err").textContent = LIC.error || "";
   $("#lic-who").textContent = LIC.ok ? `✔ ${LIC.name}님` + (LIC.expires ? ` (~${LIC.expires})` : "") : "";
-  if (LIC.ok) refreshKey();
+  if (LIC.ok) { refreshKey(); refreshJobs(); }
 }
 $("#lic-copy").onclick = (e) => { navigator.clipboard.writeText($("#lic-device").textContent); e.target.textContent = "✅ 복사했어요"; };
 $("#lic-go").onclick = async () => {

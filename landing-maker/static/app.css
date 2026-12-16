@@ -173,3 +173,17 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--pink); bord
 .link-sum ul { margin: 8px 0 0; padding-left: 18px; line-height: 1.7; }
 .link-sum li span { color: #8fd3ff; word-break: break-all; margin-left: 6px; }
 #ml-fields label { display: block; margin-top: 10px; }
+
+/* 하던 작업 이어서 하기 */
+.mbox.wide { width: min(880px, 100%); }
+.jobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; margin: 14px 0; }
+.job { position: relative; text-align: left; background: rgba(255,255,255,.04); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; color: #fff; padding: 0; cursor: pointer; }
+.job:hover { border-color: #ff4fd8; }
+.job .jt { display: block; width: 100%; aspect-ratio: 2 / 1; object-fit: cover; background: linear-gradient(135deg, #2a2340, #14121c); }
+.job .jb { padding: 10px 12px 12px; display: grid; gap: 4px; }
+.job .jb b { font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+.job .jb small { color: #a9a3b8; font-size: 12px; }
+.job .jb .u { color: #8fd3ff; }
+.job .del { position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,.6); border: 1px solid rgba(255,255,255,.2); color: #fff; border-radius: 8px; padding: 4px 8px; font-size: 12px; }
+.slot.saved small.how { color: #9fe3b0; }
+.job .jt.ph { display: grid; place-items: center; font-size: 56px; }
