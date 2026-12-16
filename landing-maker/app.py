@@ -20,7 +20,8 @@ from flask import Flask, abort, jsonify, render_template, request, send_from_dir
 
 from core.catalog import CATEGORIES, FONTS, IMAGE_SLOTS, LINK_SLOTS, THEMES
 from core.copywriter import write_quick, write_sample, write_with_claude
-from core.render import data_uri, export_all, render_html
+from core import publish
+from core.render import data_uri, export_all, render_html, site_files
 from license import License
 
 # exe 로 묶였을 때는 exe 옆 폴더에 작업파일 · 설정을 둡니다.
@@ -134,7 +135,44 @@ def add_cost(usd):
 def get_config():
     cfg = load_config()
     total = cfg.get("total_usd", 0)
-    return jsonify(hasKey=bool(cfg.get("api_key")), totalUsd=total, totalKrw=round(total * USD_KRW))
+    return jsonify(hasKey=bool(cfg.get("api_key")), hasNetlify=bool(cfg.get("netlify_token")),
+                   totalUsd=total, totalKrw=round(total * USD_KRW))
+
+
+@app.post("/api/netlify")
+def set_netlify():
+    """웹 링크용 Netlify 개인 열쇠 저장 (이 컴퓨터의 설정.json 에만)"""
+    token = "".join(((request.json or {}).get("token") or "").split())
+    if token and len(token) < 20:
+        return jsonify(ok=False, error="열쇠가 너무 짧아요. Netlify 에서 만든 열쇠(nfp_ 로 시작)를 빠짐없이 복사해 주세요."), 400
+    cfg = load_config()
+    cfg["netlify_token"] = token
+    save_config(cfg)
+    return jsonify(ok=True)
+
+
+@app.post("/api/publish")
+def publish_web():
+    """받기에서 만든 이미지로 웹 링크 만들기. 같은 작업은 같은 주소로 새로 올린다."""
+    body = request.json or {}
+    out = job_dir(body.get("job")) / "out"
+    meta_file = out / "_meta.json"
+    if not meta_file.exists():
+        return jsonify(ok=False, error="먼저 [🖼️ 만들기 시작]으로 이미지를 만들어 주세요."), 400
+    token = load_config().get("netlify_token")
+    if not token:
+        return jsonify(ok=False, error="먼저 웹 링크 설정(Netlify 열쇠)을 해 주세요.", need_token=True), 400
+    meta = json.loads(meta_file.read_text(encoding="utf-8"))
+    try:
+        site_id, url = publish.ensure_site(token, meta.get("site_id"), body.get("slug") or "")
+        meta.update(site_id=site_id, url=url)
+        meta_file.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+        publish.deploy(token, site_id, site_files(out, url))
+    except publish.PublishError as e:
+        return jsonify(ok=False, error=str(e)), 500
+    except Exception as e:
+        return jsonify(ok=False, error=f"웹 링크를 만들지 못했어요: {e}"), 500
+    return jsonify(ok=True, url=url)
 
 
 @app.post("/api/config")

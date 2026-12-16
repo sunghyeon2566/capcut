@@ -6,6 +6,9 @@
 <title>{{ page.page_title }}</title>
 <meta property="og:title" content="{{ page.page_title }}">
 <meta property="og:description" content="{{ page.thumb_sub }}">
+{% if og_image %}<meta property="og:image" content="{{ og_image }}">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">{% endif %}
 <style>
   /* 완성 웹페이지: 랜딩 이미지를 세로로 쌓고, 링크 버튼은 실제로 눌리게 둡니다. */
   :root { --bg: #000; --fg: #fff; --muted: #b8b8b8; --accent: {{ theme.css.accent }}; --on: #fff; }

@@ -85,6 +85,7 @@ function go(n, push = true) {
     s.className = k === n ? "on" : k < n ? "done" : "";
   });
   if (n === 3) { buildEditor(); refreshPreview(); }
+  if (n === 4) showLinkSum();
   window.scrollTo(0, 0);
 }
 
@@ -295,8 +296,45 @@ async function doExport() {
       <p class="hint">완성 파일 위치: ${esc(j.folder)}</p>
       <div class="files">${j.files.filter((f) => f.endsWith(".png")).map((f) =>
         `<a href="${base}${encodeURIComponent(f)}?dl=1"><img src="${base}${encodeURIComponent(f)}" alt=""><span>${esc(f)}</span></a>`).join("")}</div>`;
+    $("#result").insertAdjacentHTML("afterbegin", `<div class="publish">
+        <h3>🌐 바로 쓸 수 있는 웹 링크 만들기 <small>(무료 · 카톡 · 문자 · 인스타에 붙여넣기)</small></h3>
+        <div class="row"><label>주소 이름 <small>(선택 · 영문 · 숫자 · - 만)</small><input id="f-slug" placeholder="예) bread-shop-dec"></label>
+          <button class="primary" id="btn-publish">🌐 웹 링크 만들기</button></div>
+        <div id="pub-out"></div>
+        <p class="hint">고친 뒤 다시 [🖼️ 만들기 시작] → [🌐 웹 링크 만들기]를 누르면 <b>같은 주소</b>가 새 내용으로 바뀌어요.</p></div>`);
+    $("#btn-publish").onclick = doPublish;
     $("#btn-folder").onclick = () => fetch("/api/open-folder", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ job: state.job }) });
   } catch (e) { $("#result").innerHTML = `<p class="err">${esc(e.message)}</p>`; } finally { loading(false); }
+}
+
+async function doPublish() {
+  loading("웹 링크를 만드는 중이에요… (30초 안팎)");
+  try {
+    const r = await fetch("/api/publish", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ job: state.job, slug: $("#f-slug").value }) });
+    const j = await r.json();
+    if (j.need_token) { $("#m-netlify").hidden = false; return; }
+    if (!j.ok) throw new Error(j.error);
+    $("#pub-out").innerHTML = `<div class="pub-url"><a href="${esc(j.url)}" target="_blank" rel="noopener">${esc(j.url)}</a>
+      <button class="ghost" id="btn-copy-url">📋 링크 복사</button></div>`;
+    $("#btn-copy-url").onclick = (e) => { navigator.clipboard.writeText(j.url); e.target.textContent = "✅ 복사했어요"; };
+  } catch (e) { $("#pub-out").innerHTML = `<p class="err">${esc(e.message)}</p>`; } finally { loading(false); }
+}
+$("#btn-netlify").onclick = async () => {
+  const r = await fetch("/api/netlify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: $("#f-netlify").value }) });
+  const j = await r.json();
+  if (!j.ok) return alertBox(j.error);
+  $("#f-netlify").value = ""; $("#m-netlify").hidden = true;
+  if ($("#btn-publish")) doPublish();
+};
+
+/* ---------- 받기 화면: 들어간 링크 한눈에 ---------- */
+function showLinkSum() {
+  const links = collectLinks();
+  const names = Object.entries(C.linkSlots).filter(([k]) => links[k]).map(([, l]) => l.replace(" 링크", ""));
+  $("#link-sum").innerHTML = names.length
+    ? `🔗 버튼으로 들어갈 링크: <b>${names.map(esc).join(" · ")}</b> <button class="ghost" data-goto="2">링크 고치기</button>`
+    : `🔗 아직 넣은 링크가 없어요. 신청 · 카톡 링크를 넣으면 웹페이지에 누르는 버튼이 생겨요. <button class="ghost" data-goto="2">링크 넣기</button>`;
 }
 
 /* ---------- 공통 ---------- */
@@ -367,12 +405,18 @@ async function runQuick(mode) {
     $("#f-subject").value = j.page.subject; $("#f-tagline").value = j.page.tagline;
     if (mode !== "ai") $("#f-detail").value = memo;  // 나중에 AI로 채울 때 메모도 함께 읽어요
     $("#f-name").value = j.page.subject.replace(/\s+/g, "_").slice(0, 30);
+    $$("[data-qlink]").forEach((q) => {  // 빠른 모드에서 넣은 링크를 ② 자료 넣기 칸으로 옮겨요
+      const t = $(`[data-link="${q.dataset.qlink}"]`); if (t) t.value = q.value.trim(); q.value = "";
+    });
     quickFiles.length = 0; addQuick([]); $("#q-memo").value = "";
     go(3);
     showCost(j.cost);
     $("#sample-note").hidden = mode === "ai";
   } catch (e) { alertBox(e.message); } finally { loading(false); }
 }
+Object.entries(C.linkSlots).forEach(([key, label]) => {
+  $("#q-links").insertAdjacentHTML("beforeend", `<label>${esc(label)}<input data-qlink="${key}" placeholder="https://"></label>`);
+});
 $("#q-go").onclick = () => runQuick("ai");
 $("#q-preview").onclick = () => runQuick("sample");
 $("#btn-ai-fill").onclick = () => write("ai");

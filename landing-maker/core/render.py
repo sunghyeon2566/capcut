@@ -5,6 +5,7 @@
 크롬/크로미움 실행 파일 경로를 넣으면 그 브라우저를 씁니다.
 """
 
+import json
 import base64
 import html
 import os
@@ -59,6 +60,33 @@ def _launch(p):
         return p.chromium.launch()
 
 
+def _web(page, theme_key, links, info, sheets, thumb, og_image=""):
+    cta = next((s for s in page["sections"] if s["type"] == "cta"), None)
+    return env.get_template("web.html").render(
+        page=page, theme=THEMES[theme_key], sheets=sheets, thumb=thumb, info=info, links=links,
+        link_labels=LINK_SLOTS, first_link=next((links[k] for k in LINK_SLOTS if links.get(k)), ""),
+        button_text=(cta or {}).get("button") or "지금 신청하기", og_image=og_image,
+    )
+
+
+def site_files(out_dir, url):
+    """웹 링크로 올릴 파일들: index.html + img/01.png … + thumb.png (사진을 파일로 따로 두어 빨리 열리게)"""
+    out = Path(out_dir)
+    meta = json.loads((out / "_meta.json").read_text(encoding="utf-8"))
+    files = {}
+    for i, f in enumerate(meta["sheets"], 1):
+        files[f"img/{i:02d}.png"] = (out / f).read_bytes()
+    thumb = ""
+    if meta.get("thumb") and (out / meta["thumb"]).exists():
+        files["thumb.png"] = (out / meta["thumb"]).read_bytes()
+        thumb = "thumb.png"
+    html = _web(meta["page"], meta["theme"], meta["links"], meta["info"],
+                [f"img/{i:02d}.png" for i in range(1, len(meta["sheets"]) + 1)], thumb,
+                og_image=f"{url.rstrip('/')}/thumb.png" if thumb else "")
+    files["index.html"] = html.encode("utf-8")
+    return files
+
+
 def export_all(export_html, page, category_key, theme_key, links, info, out_dir, name):
     """섹션별 PNG + 썸네일 PNG + 웹페이지 HTML 을 만들고 zip 으로 묶습니다."""
     from playwright.sync_api import sync_playwright
@@ -86,12 +114,13 @@ def export_all(export_html, page, category_key, theme_key, links, info, out_dir,
         browser.close()
     tmp.unlink()
 
-    cta = next((s for s in page["sections"] if s["type"] == "cta"), None)
-    web = env.get_template("web.html").render(
-        page=page, theme=THEMES[theme_key], sheets=sheets, thumb=thumb, info=info, links=links,
-        link_labels=LINK_SLOTS, first_link=next((links[k] for k in LINK_SLOTS if links.get(k)), ""),
-        button_text=(cta or {}).get("button") or "지금 신청하기",
-    )
+    web = _web(page, theme_key, links, info, sheets, thumb)
+    sheet_files = [f for f in files if not f.endswith("_썸네일.png")]
+    meta_file = out / "_meta.json"
+    meta = json.loads(meta_file.read_text(encoding="utf-8")) if meta_file.exists() else {}
+    meta.update(page=page, theme=theme_key, links=links, info=info, sheets=sheet_files,
+                thumb=f"{name}_썸네일.png" if thumb else "")
+    meta_file.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     wname = f"{name}_웹페이지.html"
     (out / wname).write_text(web, encoding="utf-8")
     files.insert(0, wname)
