@@ -1,5 +1,6 @@
 // 랜딩제작기 화면 동작
 const C = window.CATALOG;
+let LIC = {};  // 수강생 인증 상태 (아래 checkLicense)
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -52,6 +53,7 @@ function clearForm() {
 }
 
 function openMaker(key) {
+  if (!LIC.ok) { $("#lock").hidden = false; return; }  // 인증 전에는 만들기 화면을 열지 않아요
   state.category = key;
   state.job = null; state.page = null; state.files = {};
   clearForm();
@@ -407,7 +409,6 @@ $("#btn-key").onclick = async () => {
 };
 
 /* ---------- 수강생 인증 (강사님 발급기 · 컴퓨터마다) ---------- */
-let LIC = {};
 async function checkLicense() {
   try { LIC = await (await fetch("/api/license")).json(); } catch (e) { return; }
   $("#lic-device").textContent = LIC.device || "";

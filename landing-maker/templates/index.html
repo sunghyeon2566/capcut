@@ -6,7 +6,7 @@
 <title>랜딩제작기 · 아이디어가 랜딩페이지가 되는 곳</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%9A%80%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/app.css?v={{ ver }}">
 </head>
 <body>
 
@@ -171,7 +171,7 @@
 </div></div>
 
 <!-- 수강생 인증 (강사님 인증키 발급기 · 컴퓨터마다) -->
-<div class="modal lock" id="lock" hidden><div class="mbox">
+<div class="modal lock" id="lock"><div class="mbox">
   <h3>🔒 수강생 인증</h3>
   <p>아래 <b>기기 코드</b>를 강사님께 보내 주세요.<br>받은 <b>인증키</b>를 붙여넣으면 바로 쓸 수 있어요.</p>
   <div class="dev-code" id="lic-device"></div>
@@ -186,6 +186,6 @@
 <div class="loading" id="loading" hidden><div><div class="spin"></div><p id="loading-msg">잠시만요…</p></div></div>
 
 <script>window.CATALOG = {{ catalog|tojson }}; window.SAMPLES = {{ samples|tojson }};</script>
-<script src="/static/app.js"></script>
+<script src="/static/app.js?v={{ ver }}"></script>
 </body>
 </html>

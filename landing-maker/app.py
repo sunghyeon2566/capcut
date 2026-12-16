@@ -7,8 +7,11 @@
 import json
 import os
 import re
+import socket
 import sys
 import threading
+import time
+import urllib.request
 import uuid
 import webbrowser
 from pathlib import Path
@@ -29,6 +32,7 @@ PORT = int(os.environ.get("LANDING_PORT", "5070"))
 
 app = Flask(__name__, template_folder=str(RES_DIR / "templates"), static_folder=str(RES_DIR / "static"))
 app.config["MAX_CONTENT_LENGTH"] = 80 * 1024 * 1024
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0  # 새 판을 받으면 예전 화면 파일이 남지 않게
 app.json.sort_keys = False  # 카테고리 · 사진 칸 순서를 정의한 순서 그대로 유지
 app.jinja_env.policies["json.dumps_kwargs"] = {"sort_keys": False}
 IMG_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
@@ -38,9 +42,29 @@ LICENSE = License("landing-maker", str(APP_DIR))  # 강사님 인증키 발급�
 @app.before_request
 def need_license():
     """인증 전에는 첫 화면과 인증 기능만 쓸 수 있어요 (인증키는 강사님 발급기에서 컴퓨터마다 만든다)"""
-    if request.path in ("/", "/api/license", "/favicon.ico") or request.path.startswith("/static/") or LICENSE.ok:
+    if request.path in ("/", "/api/license", "/api/version", "/api/shutdown", "/favicon.ico") or request.path.startswith("/static/") or LICENSE.ok:
         return None
     return jsonify(error=LICENSE.error or "먼저 수강생 인증을 해 주세요.", license=True), 403
+
+
+@app.get("/api/version")
+def version():
+    return jsonify(app="랜딩제작기", version=2)
+
+
+@app.post("/api/shutdown")
+def shutdown():
+    """새 판을 켰을 때 예전 판을 끄는 데 쓴다. 다른 웹페이지가 부르지 못하게 전용 머리말이 있어야 한다."""
+    if request.headers.get("X-Landing-Shutdown") != "1":
+        abort(403)
+    threading.Timer(0.4, lambda: os._exit(0)).start()
+    return jsonify(ok=True)
+
+
+@app.after_request
+def no_cache(resp):
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 @app.get("/api/license")
@@ -90,7 +114,8 @@ def home():
     catalog = {"categories": CATEGORIES, "themes": THEMES, "fonts": FONTS,
                "imageSlots": IMAGE_SLOTS, "linkSlots": LINK_SLOTS}
     samples = sorted(p.name for p in (RES_DIR / "static" / "samples").glob("*.jpg"))
-    return render_template("index.html", catalog=catalog, samples=samples)
+    ver = int(max((RES_DIR / "static" / n).stat().st_mtime for n in ("app.js", "app.css")))
+    return render_template("index.html", catalog=catalog, samples=samples, ver=ver)
 
 
 USD_KRW = 1450  # 비용 안내용 환율 (실제 청구는 달러, Claude 콘솔에서 확인)
@@ -250,9 +275,39 @@ def open_folder():
     return jsonify(ok=False, folder=str(path))
 
 
+def port_free(port):
+    with socket.socket() as s:
+        if os.name != "nt":  # 리눅스·맥: 방금 꺼진 자리(TIME_WAIT)는 빈 것으로 (윈도우에서는 이 설정이 남의 자리를 뺏으므로 쓰지 않음)
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind(("127.0.0.1", port))
+            return True
+        except OSError:
+            return False
+
+
+def pick_port():
+    """이미 켜진 랜딩제작기가 있으면 끄고, 그래도 막혀 있으면 (예전 판 · 다른 프로그램) 빈 번호를 찾는다"""
+    if port_free(PORT):
+        return PORT
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/shutdown", data=b"{}", method="POST",
+                                     headers={"X-Landing-Shutdown": "1", "Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=2).read()
+        for _ in range(20):
+            time.sleep(0.25)
+            if port_free(PORT):
+                return PORT
+    except Exception:
+        pass
+    print("  ※ 예전에 켜 둔 랜딩제작기가 아직 켜져 있어요. 작업표시줄의 예전 검은 창은 닫아 주세요.")
+    return next(p for p in range(PORT + 1, PORT + 50) if port_free(p))
+
+
 def main():
     JOBS.mkdir(parents=True, exist_ok=True)
-    url = f"http://127.0.0.1:{PORT}"
+    port = pick_port()
+    url = f"http://127.0.0.1:{port}"
     print("=" * 50)
     print("  랜딩제작기가 켜졌어요.")
     print(f"  인터넷 창이 안 열리면 주소창에 {url}")
@@ -260,7 +315,7 @@ def main():
     print("=" * 50)
     if not os.environ.get("LANDING_NO_BROWSER"):
         threading.Timer(1.2, lambda: webbrowser.open(url)).start()
-    app.run(host="127.0.0.1", port=PORT, debug=False)
+    app.run(host="127.0.0.1", port=port, debug=False)
 
 
 if __name__ == "__main__":
