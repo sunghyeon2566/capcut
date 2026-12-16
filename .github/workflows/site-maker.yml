@@ -47,6 +47,6 @@ jobs:
           Compress-Archive -Path dist/웹사이트제작기 -DestinationPath SiteMaker-windows.zip
           gh release view site-maker 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create site-maker --target $env:GITHUB_SHA --title "웹사이트제작기 (윈도우)" --notes "SiteMaker-windows.zip 을 받아 압축을 풀고 웹사이트제작기.exe 를 실행하세요."
+            gh release create site-maker --target $env:GITHUB_SHA --latest=false --title "웹사이트제작기 (윈도우)" --notes "SiteMaker-windows.zip 을 받아 압축을 풀고 웹사이트제작기.exe 를 실행하세요."
           }
           gh release upload site-maker SiteMaker-windows.zip --clobber

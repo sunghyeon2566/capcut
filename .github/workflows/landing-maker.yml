@@ -50,3 +50,5 @@ jobs:
             gh release create landing-maker --target $env:GITHUB_SHA --title "랜딩제작기 (윈도우)" --notes "LandingMaker-windows.zip 을 받아 압축을 풀고 랜딩제작기.exe 를 실행하세요."
           }
           gh release upload landing-maker LandingMaker-windows.zip --clobber
+          # 수강생에게 나눠 준 .../releases/latest/download/LandingMaker-windows.zip 링크가 계속 되도록
+          gh release edit landing-maker --latest
