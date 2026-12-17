@@ -38,6 +38,11 @@ def _call(token, method, path, body=None, ctype="application/json", timeout=60):
             raise LookupError(detail)
         if e.code == 422:
             raise ValueError(detail)
+        if e.code == 403 and "credit" in detail.lower():
+            raise PublishError("Netlify 무료 사용량(크레딧)이 다 떨어져서 이번 달에는 새로 올릴 수 없어요. "
+                               "무료 계정은 한 달에 300크레딧이고, [웹 링크 만들기]를 한 번 누를 때마다 15크레딧 정도가 쓰여요(한 달에 약 20번). "
+                               "이미 만든 링크는 그대로 열려요. 다음 달 1일쯤 다시 채워지거나, Netlify → Usage & billing 에서 남은 양을 확인해 주세요. "
+                               "크레딧이 남아 있는데도 이 문구가 나오면 Netlify 쪽 오류라서 Netlify 고객센터(support)에 알려야 풀려요.")
         if e.code == 429:
             raise PublishError("Netlify 사용량이 잠시 많아요. 1분 뒤에 다시 해 주세요.")
         raise PublishError(f"Netlify 에서 오류가 났어요 ({e.code}): {detail}")
