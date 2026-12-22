@@ -135,20 +135,37 @@ def add_cost(usd):
 def get_config():
     cfg = load_config()
     total = cfg.get("total_usd", 0)
-    return jsonify(hasKey=bool(cfg.get("api_key")), hasNetlify=bool(cfg.get("netlify_token")),
+    return jsonify(hasKey=bool(cfg.get("api_key")), hasWeb=bool(cfg.get("cf_token") and cfg.get("cf_account")), webAccount=cfg.get("cf_account_name", ""),
                    totalUsd=total, totalKrw=round(total * USD_KRW))
 
 
-@app.post("/api/netlify")
-def set_netlify():
-    """웹 링크용 Netlify 개인 열쇠 저장 (이 컴퓨터의 설정.json 에만)"""
-    token = "".join(((request.json or {}).get("token") or "").split())
-    if token and len(token) < 20:
-        return jsonify(ok=False, error="열쇠가 너무 짧아요. Netlify 에서 만든 열쇠(nfp_ 로 시작)를 빠짐없이 복사해 주세요."), 400
+@app.post("/api/cloudflare")
+def set_cloudflare():
+    """웹 링크용 Cloudflare 열쇠(API 토큰) 저장 (이 컴퓨터의 설정.json 에만). 계정은 열쇠로 자동으로 찾아요."""
+    body = request.json or {}
+    token = "".join((body.get("token") or "").split())
+    account = "".join((body.get("account") or "").split()).lower()
     cfg = load_config()
-    cfg["netlify_token"] = token
+    if not token:  # 비우고 저장하면 지우기
+        for k in ("cf_token", "cf_account", "cf_account_name"):
+            cfg.pop(k, None)
+        save_config(cfg)
+        return jsonify(ok=True, account="")
+    if len(token) < 30:
+        return jsonify(ok=False, error="열쇠가 너무 짧아요. Cloudflare 에서 만든 열쇠(API 토큰)를 빠짐없이 복사해 주세요."), 400
+    if account and not re.fullmatch(r"[0-9a-f]{32}", account):
+        return jsonify(ok=False, error="계정 ID 는 영어 · 숫자 32자리예요. 다시 복사해 주세요."), 400
+    try:
+        if account:
+            publish.check_account(token, account)
+            name = account[:8] + "…"
+        else:
+            account, name = publish.find_account(token)
+    except publish.PublishError as e:
+        return jsonify(ok=False, error=str(e), need_account=not account), 400
+    cfg.update(cf_token=token, cf_account=account, cf_account_name=name)
     save_config(cfg)
-    return jsonify(ok=True)
+    return jsonify(ok=True, account=name)
 
 
 @app.post("/api/publish")
@@ -159,18 +176,20 @@ def publish_web():
     meta_file = out / "_meta.json"
     if not meta_file.exists():
         return jsonify(ok=False, error="먼저 [🖼️ 만들기 시작]으로 이미지를 만들어 주세요."), 400
-    token = load_config().get("netlify_token")
-    if not token:
-        return jsonify(ok=False, error="먼저 웹 링크 설정(Netlify 열쇠)을 해 주세요.", need_token=True), 400
+    cfg = load_config()
+    token, account = cfg.get("cf_token"), cfg.get("cf_account")
+    if not (token and account):
+        return jsonify(ok=False, error="먼저 🌐 웹 링크 설정(Cloudflare 열쇠)을 해 주세요.", need_token=True), 400
     meta = json.loads(meta_file.read_text(encoding="utf-8"))
     if isinstance(body.get("links"), dict):  # [링크 고치기]로 바꾼 링크는 이미지를 다시 안 만들어도 반영
         meta["links"] = {k: str(v).strip() for k, v in body["links"].items() if k in LINK_SLOTS and str(v).strip()}
         meta_file.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     try:
-        site_id, url = publish.ensure_site(token, meta.get("site_id"), body.get("slug") or "")
-        meta.update(site_id=site_id, url=url)
+        project, url = publish.ensure_project(token, account, meta.get("cf_project"), body.get("slug") or "", "landing")
+        meta.pop("site_id", None)  # 예전 웹 링크(사이트 번호)는 더 안 써요
+        meta.update(cf_project=project, url=url)
         meta_file.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
-        publish.deploy(token, site_id, site_files(out, url))
+        publish.deploy(token, account, project, site_files(out, url))
     except publish.PublishError as e:
         return jsonify(ok=False, error=str(e)), 500
     except Exception as e:

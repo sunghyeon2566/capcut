@@ -310,16 +310,13 @@ async function doExport() {
   } catch (e) { $("#result").innerHTML = `<p class="err">${esc(e.message)}</p>`; } finally { loading(false); }
 }
 
-// Netlify 새 계정은 새 사이트가 '나만 보기(Private)'로 만들어져서, 다른 사람 · 휴대폰에서는 로그인하라고 나와요.
-// 공개 설정은 Netlify 가 프로그램에서 바꾸지 못하게 해 두어서, 처음 한 번 직접 바꾸는 방법을 보여 줘요.
+// Cloudflare Pages 주소는 처음부터 누구나 열 수 있어요. 새 주소는 인터넷에 퍼지는 데 1~2분 걸릴 수 있어요.
 function publicNote(url) {
-  const name = String(url).replace(/^https?:\/\//, "").split(".")[0];
-  return `<div class="pub-note">📱 <b>휴대폰 · 다른 사람이 열 때 'Netlify 로그인'이 나오면</b> 아직 '나만 보기(Private)' 상태예요. 처음 한 번만 공개로 바꿔 주세요.
-    <ol><li><a href="https://app.netlify.com/projects/${esc(name)}/configuration/general#project-visibility" target="_blank" rel="noopener">이 사이트 공개 설정 열기</a> → <b>Edit visibility</b> → <b>Public</b> → <b>Save</b></li>
-    <li>앞으로 만드는 사이트도 저절로 공개되게: Netlify 왼쪽 위 팀 이름 → <b>Team settings</b> → <b>General</b> → <b>Visitor access</b> → <b>Default project visibility</b> → <b>Public for new projects</b> → <b>Save</b></li></ol></div>`;
+  return `<div class="pub-note">📱 이 주소는 <b>누구나 휴대폰으로 바로</b> 열 수 있어요. 처음 만든 주소는 <b>1~2분 뒤</b>에 열릴 수 있으니,
+    '찾을 수 없음'이 나오면 잠시 뒤 다시 열어 보세요.</div>`;
 }
 async function doPublish() {
-  loading("웹 링크를 만드는 중이에요… (30초 안팎)");
+  loading("웹 링크를 만드는 중이에요… (30초~1분)");
   try {
     const r = await fetch("/api/publish", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ job: state.job, slug: $("#f-slug").value, links: collectLinks() }) });
@@ -334,9 +331,9 @@ async function doPublish() {
 }
 let pubAfterSave = false;
 $("#btn-netlify").onclick = async () => {
-  const r = await fetch("/api/netlify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: $("#f-netlify").value }) });
+  const r = await fetch("/api/cloudflare", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: $("#f-netlify").value, account: $("#f-cf-account").value }) });
   const j = await r.json();
-  if (!j.ok) return alertBox(j.error);
+  if (!j.ok) { if (j.need_account) $("#net-acct-box").open = true; return alertBox(j.error); }
   $("#f-netlify").value = ""; $("#m-netlify").hidden = true;
   refreshKey();
   if (pubAfterSave) { pubAfterSave = false; doPublish(); }
@@ -380,8 +377,8 @@ function alertBox(msg) {
 async function refreshKey() {
   const j = await (await fetch("/api/config")).json();
   $("#key-state").textContent = j.hasKey ? "✅" : "";
-  $("#net-state").textContent = j.hasNetlify ? "✅" : "";
-  $("#net-state2").textContent = j.hasNetlify ? "✅ 열쇠 저장됨" : "";
+  $("#net-state").textContent = j.hasWeb ? "✅" : "";
+  $("#net-state2").textContent = j.hasWeb ? `✅ 열쇠 저장됨${j.webAccount ? " (" + j.webAccount + ")" : ""}` : "";
   $("#usage").textContent = j.totalUsd ? `💰 지금까지 AI 사용 비용: 약 ${j.totalKrw.toLocaleString()}원 ($${j.totalUsd})` : "";
 }
 
@@ -496,7 +493,7 @@ $("#jobs").onclick = async (e) => {
   const del = e.target.closest("[data-del]");
   if (del) {
     e.stopPropagation();
-    if (!confirm("이 작업을 지울까요? 만든 이미지 파일도 함께 지워져요. (웹 링크 주소는 Netlify 에 그대로 남아요)")) return;
+    if (!confirm("이 작업을 지울까요? 만든 이미지 파일도 함께 지워져요. (만든 웹 링크 주소는 Cloudflare 에 그대로 남아요)")) return;
     await fetch(`/api/job/${del.dataset.del}/delete`, { method: "POST" });
     if (state.job === del.dataset.del) state.job = null;
     return refreshJobs();

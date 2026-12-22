@@ -28,7 +28,7 @@ jobs:
         run: >
           pyinstaller --noconfirm --onedir --name SiteMaker
           --add-data "templates;templates" --add-data "static;static"
-          --hidden-import truststore --hidden-import certifi --collect-data certifi app.py
+          --hidden-import truststore --hidden-import blake3 --hidden-import certifi --collect-data certifi app.py
       - name: 설명서 넣기
         shell: pwsh
         run: |

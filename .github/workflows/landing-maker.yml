@@ -28,7 +28,7 @@ jobs:
         run: >
           pyinstaller --noconfirm --onedir --name LandingMaker
           --add-data "templates;templates" --add-data "static;static"
-          --collect-all playwright --hidden-import truststore --hidden-import certifi --collect-data certifi app.py
+          --collect-all playwright --hidden-import truststore --hidden-import blake3 --hidden-import certifi --collect-data certifi app.py
       - name: 설명서 넣기
         shell: pwsh
         run: |

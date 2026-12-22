@@ -111,7 +111,7 @@ def photo_files(folder):
 
 
 def site_files(state, photo_folder, template_dir, url=""):
-    """완성 사이트 파일 {경로: bytes} — 웹 링크(Netlify)와 zip 받기에 같이 씁니다."""
+    """완성 사이트 파일 {경로: bytes} — 웹 링크(Cloudflare)와 zip 받기에 같이 씁니다."""
     pf = photo_files(photo_folder)
     photo_url = {k: f"img/{f.name}" for k, f in pf.items()}
     out = {f"img/{f.name}": f.read_bytes() for f in pf.values()}
